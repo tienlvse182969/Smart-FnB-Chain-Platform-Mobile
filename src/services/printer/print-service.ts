@@ -40,8 +40,8 @@ async function resolvePrinter(station: PosStation | null): Promise<PrinterConfig
 }
 
 /**
- * Chế độ ảnh: ưu tiên in đúng file PDF đã lưu ở backend (ảnh render từ chính PDF, một tờ đã gồm số gọi và QR) để bản
- * in và bản lưu thống nhất. Không lấy được (PDF tắt/chưa tạo được, mạng chậm...) thì dựng bill + phiếu số cục bộ; vẫn
+ * Chế độ ảnh: ưu tiên in đúng file PDF đã lưu ở backend (ảnh render từ chính PDF, một tờ gồm số bàn, wifi, QR đánh giá)
+ * để bản in và bản lưu thống nhất. Không lấy được (PDF tắt/chưa tạo được, mạng chậm...) thì dựng phiếu cục bộ; vẫn
  * không dựng được thì in chữ không dấu — bill luôn ra giấy (BR-21). Chế độ chữ giữ nguyên vì là lựa chọn riêng của máy in.
  */
 async function buildPayload(receipt: OrderReceipt, mode: PrinterConfig['printMode']): Promise<Payload> {
@@ -103,7 +103,7 @@ async function printAndReport(jobIds: string[], run: () => Promise<void>) {
   await reportJobs(jobIds);
 }
 
-/** In bill + phiếu số gọi từ dữ liệu receipt có sẵn (dùng cho in lại); `jobIds` là các PrintJob backend đã tạo. */
+/** In hoá đơn (một phiếu) từ dữ liệu receipt có sẵn (dùng cho in lại); `jobIds` là các PrintJob backend đã tạo. */
 export async function printReceipt(receipt: OrderReceipt, station: PosStation | null, jobIds: string[] = []) {
   await printAndReport(jobIds, async () => print(await resolvePrinter(station), receipt));
 }

@@ -168,7 +168,7 @@ export function OrderDetailDialog({
 
   if (!order) return null;
 
-  // mỗi lượt in tạo 2 job (bill + phiếu số) cùng kết quả → chỉ liệt kê job bill
+  // đơn cũ có thêm job phiếu số (QUEUE_TICKET) cùng kết quả → chỉ liệt kê job hoá đơn
   const printHistory = printJobs.filter((job) => job.type === 'RECEIPT');
   const reasonValid = reason.trim().length >= MIN_REASON_LENGTH;
 
@@ -455,7 +455,8 @@ export function OrderDetailDialog({
         <ReceiptPreview
           order={order}
           branchName={receipt?.seller.branchName}
-          trackingUrl={receipt?.tracking?.url}
+          tableNumber={receipt?.tableNumber}
+          footer={receipt?.footer}
         />
 
         {paid ? <ReceiptPdfSection orderId={order.id} /> : null}

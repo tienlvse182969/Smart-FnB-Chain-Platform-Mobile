@@ -157,7 +157,7 @@
     "startQr": "Tạo mã QR",
     "paidTitle": "Thanh toán thành công",
     "callNumber": "Số gọi",
-    "printed": "Đã in bill và phiếu số",
+    "printed": "Đã in hoá đơn",
     "newOrder": "Đơn mới",
     "expired": "Mã QR đã hết hạn, đơn đã bị huỷ.",
     "cancelled": "Đơn đã được huỷ.",
@@ -178,7 +178,7 @@
     "cashier": "Thu ngân",
     "method": "Hình thức",
     "total": "Tổng tiền",
-    "reprint": "In lại bill và phiếu số",
+    "reprint": "In lại hoá đơn",
     "reprinted": "Đã in lại (lần {{count}})",
     "cancelledReason": "Lý do huỷ: {{reason}}",
     "printFailedToast": "In thất bại, kiểm tra máy in",
@@ -212,9 +212,12 @@
     }
   },
   "receipt": {
-    "callNumberSlip": "Phiếu số",
-    "showToPickup": "Đưa phiếu này để nhận món khi được gọi số.",
-    "scanToTrack": "Quét để nhận thông báo khi món xong."
+    "tableNumber": "Số bàn",
+    "wifi": "WIFI",
+    "wifiName": "Tên: {{name}}",
+    "wifiPassword": "Mật khẩu: {{password}}",
+    "scanToReview": "Quét mã để đánh giá quán",
+    "thanks": "Cảm ơn quý khách!"
   },
   "baristaQueue": {
     "title": "Hàng đợi làm món",

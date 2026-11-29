@@ -21,6 +21,7 @@ import {
   type PrintFailure,
 } from '@/src/services/printer/printer-core';
 import { printOrderReceipt } from '@/src/services/printer/print-service';
+import { assignPager, PAGER_MAX, pagerErrorMessage, parsePagerNumber } from '@/src/services/pager-api';
 import { useStation } from '@/src/stations/station-context';
 import { fontFamily } from '@/src/theme/typography';
 import { AppModal } from '@/src/components/ui/app-modal';
@@ -72,7 +73,10 @@ export function ServerCheckoutDialog({
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
   /** Xác nhận khi đang có QR chờ thanh toán: đổi sang tiền mặt hoặc thoát (hủy đơn). */
   const [confirming, setConfirming] = useState<'cash' | 'dismiss' | null>(null);
-  const printedOrderId = useRef<string | null>(null);
+  /** Ô số bàn nhập trước khi in hoá đơn. */
+  const [tableInput, setTableInput] = useState('');
+  const [tableError, setTableError] = useState<string | null>(null);
+  const [assigningTable, setAssigningTable] = useState(false);
   const recheckRunning = useRef(false);
   /** PrintJob backend tạo khi thu tiền mặt; nhánh PayOS không có nên tự tìm theo đơn. */
   const printJobIds = useRef<string[] | undefined>(undefined);
@@ -90,7 +94,9 @@ export function ServerCheckoutDialog({
     setRecheckError(null);
     setLastCheckedAt(null);
     setConfirming(null);
-    printedOrderId.current = null;
+    setTableInput(order?.pagerNumber != null ? String(order.pagerNumber) : '');
+    setTableError(null);
+    setAssigningTable(false);
     if (!order || !user || !selectedStation) return;
     if (order.paymentStatus === 'PAID') {
       setPaidOrder(order);
@@ -129,12 +135,39 @@ export function ServerCheckoutDialog({
     [selectedStation, t],
   );
 
-  const paidOrderId = paidOrder?.id;
-  useEffect(() => {
-    if (!paidOrderId || printedOrderId.current === paidOrderId) return;
-    printedOrderId.current = paidOrderId;
-    void printBill(paidOrderId);
-  }, [paidOrderId, printBill]);
+  /**
+   * Không tự in khi vừa thanh toán: thu ngân nhập số bàn rồi mới bấm in để số bàn lên hoá đơn. Số bàn mới hoặc
+   * khác số đang gán thì gán trước (lỗi trùng bàn… hiện ngay dưới ô, chưa in); `skipTable` in không kèm số bàn.
+   */
+  const assignTableAndPrint = async (skipTable: boolean) => {
+    if (!paidOrder || assigningTable || printState === 'printing') return;
+    let number: number | null = null;
+    if (!skipTable) {
+      number = parsePagerNumber(tableInput);
+      if (number === null) {
+        setTableError(t('pager.errors.range'));
+        return;
+      }
+    }
+    setTableError(null);
+    if (number !== null && number !== paidOrder.pagerNumber) {
+      setAssigningTable(true);
+      try {
+        const update = await assignPager(paidOrder.id, number);
+        setPaidOrder((prev) =>
+          prev && prev.id === update.id
+            ? { ...prev, pagerNumber: update.pagerNumber, pagerNotifiedAt: update.pagerNotifiedAt }
+            : prev,
+        );
+      } catch (reason) {
+        setTableError(pagerErrorMessage(reason, t, number));
+        return;
+      } finally {
+        setAssigningTable(false);
+      }
+    }
+    await printBill(paidOrder.id);
+  };
 
   useEffect(() => {
     if (!order || !selectedStation) return;
@@ -241,6 +274,9 @@ export function ServerCheckoutDialog({
   const change = useMemo(() => Math.max(0, tenderedAmount - total), [tenderedAmount, total]);
   if (!order) return null;
 
+  /** Chưa in xong lần đầu: hiện ô số bàn và các nút in. */
+  const showPrintStep = printState === 'idle' || printState === 'printing';
+
   /**
    * Thoát modal. Đang có QR chờ thì hỏi lại trước và hủy đơn (QR còn sống có thể bị quét);
    * chưa tạo QR thì chỉ đóng để sửa đơn, không hủy đơn trên server.
@@ -281,7 +317,7 @@ export function ServerCheckoutDialog({
     setBusy('cash');
     try {
       const result = await collectCash(order.id, selectedStation.id, tenderedAmount);
-      // phải gán trước setPaidOrder: effect tự in chạy ngay sau khi có paidOrder
+      // job in backend tạo khi thu tiền; dùng lại khi thu ngân bấm in sau khi nhập số bàn
       printJobIds.current = result.printJobs?.map((job) => job.id);
       setPaidOrder(result.order);
       void updateCustomerDisplay(selectedStation.id, {
@@ -393,7 +429,35 @@ export function ServerCheckoutDialog({
       icon={paidOrder ? 'done' : 'cash'}
       onClose={() => void dismiss()}
       maxWidth={520}
-      actions={paidOrder ? [{ text: 'Đơn mới', onPress: () => void dismiss(), primary: true }] : undefined}>
+      actions={
+        paidOrder
+          ? [
+              // cùng hàng với "Đơn mới"; ẩn đi sau khi đã in (lúc đó chỉ còn "In lại" khi lỗi)
+              ...(showPrintStep
+                ? [
+                    {
+                      text: 'In không kèm số bàn',
+                      plain: true,
+                      onPress: () => void assignTableAndPrint(true),
+                      disabled: assigningTable || printState === 'printing',
+                    },
+                    {
+                      text: 'In hoá đơn',
+                      icon: 'print' as const,
+                      primary: true,
+                      onPress: () => void assignTableAndPrint(false),
+                      loading: assigningTable || printState === 'printing',
+                      disabled: !tableInput || assigningTable || printState === 'printing',
+                    },
+                  ]
+                : []),
+              // mọi giao dịch đều in hoá đơn (BR-15): "Đơn mới" chỉ xuất hiện sau khi đã bấm in
+              ...(showPrintStep
+                ? []
+                : [{ text: 'Đơn mới', onPress: () => void dismiss(), primary: true }]),
+            ]
+          : undefined
+      }>
       {paidOrder ? (
         // ScrollView để khi bàn phím mở (ô số bàn) nội dung cuộn được thay vì tràn đè lên nút "Đơn mới"
         <ScrollView
@@ -401,20 +465,43 @@ export function ServerCheckoutDialog({
           contentContainerStyle={styles.success}
           keyboardShouldPersistTaps="handled">
           <Txt variant="body">Đơn đã được chuyển tới pha chế.</Txt>
-          <PagerPanel
-            orderId={paidOrder.id}
-            pagerNumber={paidOrder.pagerNumber}
-            pagerNotifiedAt={paidOrder.pagerNotifiedAt}
-            onChanged={(update) =>
-              setPaidOrder((prev) =>
-                prev && prev.id === update.id
-                  ? { ...prev, pagerNumber: update.pagerNumber, pagerNotifiedAt: update.pagerNotifiedAt }
-                  : prev,
-              )
-            }
-          />
-          {printState === 'printing' ? <Txt variant="caption" muted>Đang in hóa đơn và phiếu số…</Txt> : null}
-          {printState === 'done' ? <Txt variant="caption" muted>Đã in hóa đơn và phiếu số.</Txt> : null}
+          {showPrintStep ? (
+            <View style={styles.tableStep}>
+              <Txt variant="bodyStrong">Số bàn</Txt>
+              <Txt variant="caption" muted>
+                Nhập số bàn của khách để in lên hoá đơn rồi bấm In hoá đơn.
+              </Txt>
+              <Field
+                value={tableInput}
+                onChangeText={(value) => {
+                  setTableInput(value.replace(/[^0-9]/g, '').slice(0, String(PAGER_MAX).length));
+                  setTableError(null);
+                }}
+                placeholder={t('pager.placeholder')}
+                keyboardType="number-pad"
+                maxLength={3}
+                autoFocus
+                onSubmitEditing={() => void assignTableAndPrint(false)}
+                accessibilityLabel={t('pager.label')}
+              />
+              {tableError ? <Txt variant="caption" color="#C0392B">{tableError}</Txt> : null}
+            </View>
+          ) : (
+            <PagerPanel
+              orderId={paidOrder.id}
+              pagerNumber={paidOrder.pagerNumber}
+              pagerNotifiedAt={paidOrder.pagerNotifiedAt}
+              onChanged={(update) =>
+                setPaidOrder((prev) =>
+                  prev && prev.id === update.id
+                    ? { ...prev, pagerNumber: update.pagerNumber, pagerNotifiedAt: update.pagerNotifiedAt }
+                    : prev,
+                )
+              }
+            />
+          )}
+          {printState === 'printing' ? <Txt variant="caption" muted>Đang in hoá đơn…</Txt> : null}
+          {printState === 'done' ? <Txt variant="caption" muted>Đã in hoá đơn.</Txt> : null}
           {printState === 'unconfigured' ? (
             <Txt variant="caption" muted>Chưa chọn máy in. Vào Tài khoản &gt; Máy in hóa đơn để chọn.</Txt>
           ) : null}
@@ -545,6 +632,7 @@ const styles = StyleSheet.create({
   qrFrame: { padding: 12, borderRadius: 8, backgroundColor: '#FFF' },
   scroll: { maxHeight: 620 },
   success: { alignItems: 'center', gap: 10, paddingVertical: 12 },
+  tableStep: { alignSelf: 'stretch', gap: 8 },
   printError: { textAlign: 'center' },
   confirmText: { textAlign: 'center' },
 });

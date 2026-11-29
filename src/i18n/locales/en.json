@@ -157,7 +157,7 @@
     "startQr": "Create QR code",
     "paidTitle": "Payment successful",
     "callNumber": "Call number",
-    "printed": "Bill and number slip printed",
+    "printed": "Receipt printed",
     "newOrder": "New order",
     "expired": "The QR code expired and the order was cancelled.",
     "cancelled": "The order was cancelled.",
@@ -178,7 +178,7 @@
     "cashier": "Cashier",
     "method": "Method",
     "total": "Total",
-    "reprint": "Reprint bill and number slip",
+    "reprint": "Reprint receipt",
     "reprinted": "Reprinted (time {{count}})",
     "cancelledReason": "Reason: {{reason}}",
     "printFailedToast": "Print failed, check the printer",
@@ -212,9 +212,12 @@
     }
   },
   "receipt": {
-    "callNumberSlip": "Number slip",
-    "showToPickup": "Show this slip to pick up your order when the number is called.",
-    "scanToTrack": "Scan to be notified when your order is ready."
+    "tableNumber": "Table number",
+    "wifi": "WIFI",
+    "wifiName": "Name: {{name}}",
+    "wifiPassword": "Password: {{password}}",
+    "scanToReview": "Scan to review us",
+    "thanks": "Thank you!"
   },
   "baristaQueue": {
     "title": "Preparation queue",
