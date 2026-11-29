@@ -10,6 +10,7 @@ import { paymentMethodKey } from '@/src/i18n/labels';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { Txt } from '../ui/txt';
+import { POWERED_BY } from '@/src/services/printer/receipt-layout';
 import { PLATFORM_RECEIPT_LOGO } from './print-sheets';
 
 /**
@@ -138,6 +139,9 @@ export function ReceiptPreview({
       <View style={[styles.divider, { borderColor: theme.border_color_base }]} />
       <Txt variant="caption" muted style={styles.center}>
         {footer?.note ?? t('receipt.thanks')}
+      </Txt>
+      <Txt variant="tiny" muted style={styles.center}>
+        {POWERED_BY}
       </Txt>
     </View>
   );

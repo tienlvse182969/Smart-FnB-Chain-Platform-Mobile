@@ -6,6 +6,7 @@ import { absoluteLogoUrl } from '@/src/services/branding-api';
 import { EMPTY_RECEIPT_FOOTER, type OrderReceipt, type ReceiptFooter } from '@/src/services/cashier-api';
 import { dateTime, methodLabel, money } from '@/src/services/printer/format';
 import { PRINT_WIDTH_DOTS } from '@/src/services/printer/raster';
+import { POWERED_BY } from '@/src/services/printer/receipt-layout';
 import { fontFamily } from '@/src/theme/typography';
 
 /**
@@ -125,6 +126,8 @@ function SheetFooter({ footer }: { footer: ReceiptFooter }) {
       ) : null}
       <Dash />
       <Text style={[styles.text, styles.center]}>{footer.note ?? 'Cảm ơn quý khách!'}</Text>
+      {/* dòng cuối của mọi bill, như bill PDF của backend */}
+      <Text style={[styles.text, styles.small, styles.center, styles.gapTop]}>{POWERED_BY}</Text>
     </>
   );
 }
