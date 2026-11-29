@@ -20,7 +20,16 @@ import { Icon, type IconName } from './icon';
 import { Txt } from './txt';
 import { useKeyboardHeight } from './use-keyboard';
 
-type ModalAction = { text: string; onPress: () => void; primary?: boolean; disabled?: boolean; loading?: boolean };
+type ModalAction = {
+  text: string;
+  onPress: () => void;
+  primary?: boolean;
+  /** Nút không viền (hành động phụ). */
+  plain?: boolean;
+  icon?: IconName;
+  disabled?: boolean;
+  loading?: boolean;
+};
 
 /** Độ nhoè của nền kính (dp trên màn hình / px blur trên web). */
 const GLASS_BLUR = 26;
@@ -158,10 +167,11 @@ export function AppModal({
                     <Btn
                       key={a.text}
                       label={a.text}
+                      icon={a.icon}
                       onPress={a.onPress}
                       disabled={a.disabled}
                       loading={a.loading}
-                      variant={a.primary ? 'primary' : 'ghost'}
+                      variant={a.primary ? 'primary' : a.plain ? 'plain' : 'ghost'}
                     />
                   ))}
                 </View>
@@ -189,5 +199,5 @@ const styles = StyleSheet.create({
   icon: { alignItems: 'center', marginBottom: 10 },
   title: { marginBottom: 12, textAlign: 'center', fontFamily: fontFamily.semibold },
   content: { flexShrink: 1, gap: 10 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
 });

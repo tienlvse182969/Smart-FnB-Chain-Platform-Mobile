@@ -440,7 +440,8 @@ export type OrderReceipt = {
   callNumber: number | null;
   paidAt: string | null;
   currency: string;
-  seller: { name: string; branchName: string; address: string | null; phone: string | null };
+  /** `logoUrl`: logo nhận diện của chuỗi (đường dẫn tương đối `/uploads/...` hoặc URL), in trên tên quán. */
+  seller: { name: string; branchName: string; address: string | null; phone: string | null; logoUrl?: string | null };
   cashier: string | null;
   items: {
     id: string;
@@ -459,8 +460,21 @@ export type OrderReceipt = {
     tenderedAmount: string | null;
     changeAmount: string | null;
   } | null;
-  tracking: { url: string } | null;
+  /** Số bàn thu ngân gán trước khi in; phiếu in số này ở đầu (thay cho số gọi). */
+  tableNumber: number | null;
+  /** Phần Store Manager tuỳ biến ở cuối phiếu (BM-08); trường `null` thì không in dòng đó. */
+  footer: ReceiptFooter;
 };
+
+export type ReceiptFooter = {
+  wifiName: string | null;
+  wifiPassword: string | null;
+  /** Link đánh giá Google Maps, in thành mã QR. */
+  reviewUrl: string | null;
+  note: string | null;
+};
+
+export const EMPTY_RECEIPT_FOOTER: ReceiptFooter = { wifiName: null, wifiPassword: null, reviewUrl: null, note: null };
 
 function mapHistoryStatus(order: ApiHistoryOrder): OrderStatus {
   switch (order.status) {

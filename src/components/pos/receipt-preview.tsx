@@ -2,33 +2,51 @@ import { useTranslation } from 'react-i18next';
 import { Image, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
+import { useBrand } from '@/src/branding/branding-context';
 import { clockAt, formatVnd } from '@/src/data/format';
 import type { HistoryOrder, Order } from '@/src/data/types';
+import type { ReceiptFooter } from '@/src/services/cashier-api';
 import { paymentMethodKey } from '@/src/i18n/labels';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { Txt } from '../ui/txt';
+import { PLATFORM_RECEIPT_LOGO } from './print-sheets';
 
 /**
- * Xem trước bill và phiếu số in kèm sau thanh toán (CS-04, BR-21). Chưa in thật: bản có backend dựng
- * bill thành ảnh rồi POS gửi lệnh ESC/POS tới máy in nhiệt của quầy (GĐ-15). Có logo và tên chuỗi như mục 10.3.
+ * Xem trước hoá đơn một phiếu in sau thanh toán (CS-04, BR-21): số bàn ở đầu, wifi, QR đánh giá và lời nhắn
+ * do Store Manager cấu hình ở cuối (BM-08). Có logo và tên chuỗi như mục 10.3.
  */
 export function ReceiptPreview({
   order,
   branchName: branch,
-  trackingUrl,
+  tableNumber,
+  footer,
 }: {
   order: Order | HistoryOrder;
   /** tên chi nhánh thật (từ receipt API); chưa có thì ẩn dòng chi nhánh */
   branchName?: string;
-  trackingUrl?: string | null;
+  /** số bàn in ở đầu phiếu (thay cho số gọi) */
+  tableNumber?: number | null;
+  /** wifi, QR đánh giá, lời nhắn cuối phiếu do Store Manager cấu hình (từ receipt API) */
+  footer?: ReceiptFooter | null;
 }) {
   const theme = useAppTheme();
   const { t } = useTranslation();
+  const brand = useBrand();
 
   return (
     <View style={[styles.wrap, { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin }]}>
-      <Image source={require('@/assets/logo/logo1.png')} style={styles.logo} resizeMode="contain" />
+      {/* logo của quán (nhận diện chuỗi) trên tên quán; chưa có logo thì dùng logo mặc định, giống bản in */}
+      <Image
+        source={brand.logo ? { uri: brand.logo } : PLATFORM_RECEIPT_LOGO}
+        style={styles.logo}
+        resizeMode="contain"
+      />
+      {brand.displayName ? (
+        <Txt variant="bodyStrong" style={styles.center}>
+          {brand.displayName}
+        </Txt>
+      ) : null}
       {branch ? (
         <Txt variant="caption" muted style={styles.center}>
           {branch}
@@ -38,6 +56,14 @@ export function ReceiptPreview({
         {t('orders.orderCode', { code: order.orderCode })}
         {order.paidAt ? ` · ${clockAt(order.paidAt)}` : ''}
       </Txt>
+      {tableNumber != null ? (
+        <View style={styles.table}>
+          <Txt variant="caption" muted>
+            {t('receipt.tableNumber')}
+          </Txt>
+          <Txt style={styles.bigNumber}>{tableNumber}</Txt>
+        </View>
+      ) : null}
 
       <View style={[styles.divider, { borderColor: theme.border_color_base }]} />
 
@@ -80,25 +106,39 @@ export function ReceiptPreview({
         </>
       ) : null}
 
-      {order.callNumber !== undefined ? (
-        <View style={[styles.slip, { borderColor: theme.border_color_base }]}>
-          <Txt variant="caption" muted>
-            {t('receipt.callNumberSlip')}
+      {footer?.wifiName || footer?.wifiPassword ? (
+        <>
+          <View style={[styles.divider, { borderColor: theme.border_color_base }]} />
+          <Txt variant="caption" style={[styles.center, styles.strong]}>
+            {t('receipt.wifi')}
           </Txt>
-          <Txt style={styles.slipNumber}>{String(order.callNumber).padStart(3, '0')}</Txt>
-          <Txt variant="tiny" muted style={styles.center}>
-            {t('receipt.showToPickup')}
-          </Txt>
-          {trackingUrl ? (
-            <View style={styles.tracking}>
-              <QRCode value={trackingUrl} size={116} />
-              <Txt variant="tiny" muted style={styles.center}>
-                {t('receipt.scanToTrack')}
-              </Txt>
-            </View>
+          {footer.wifiName ? (
+            <Txt variant="caption" style={styles.center}>
+              {t('receipt.wifiName', { name: footer.wifiName })}
+            </Txt>
           ) : null}
-        </View>
+          {footer.wifiPassword ? (
+            <Txt variant="caption" style={styles.center}>
+              {t('receipt.wifiPassword', { password: footer.wifiPassword })}
+            </Txt>
+          ) : null}
+        </>
       ) : null}
+      {footer?.reviewUrl ? (
+        <>
+          <View style={[styles.divider, { borderColor: theme.border_color_base }]} />
+          <View style={styles.qr}>
+            <QRCode value={footer.reviewUrl} size={116} />
+            <Txt variant="tiny" muted style={styles.center}>
+              {t('receipt.scanToReview')}
+            </Txt>
+          </View>
+        </>
+      ) : null}
+      <View style={[styles.divider, { borderColor: theme.border_color_base }]} />
+      <Txt variant="caption" muted style={styles.center}>
+        {footer?.note ?? t('receipt.thanks')}
+      </Txt>
     </View>
   );
 }
@@ -112,14 +152,8 @@ const styles = StyleSheet.create({
   lineHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   lineName: { flexShrink: 1 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  slip: {
-    marginTop: 12,
-    borderTopWidth: 1,
-    borderStyle: 'dashed',
-    paddingTop: 12,
-    alignItems: 'center',
-    gap: 2,
-  },
-  slipNumber: { fontFamily: fontFamily.black, fontSize: 44, lineHeight: 52 },
-  tracking: { alignItems: 'center', gap: 6, marginTop: 10 },
+  strong: { fontFamily: fontFamily.bold },
+  table: { alignItems: 'center', marginTop: 6 },
+  bigNumber: { fontFamily: fontFamily.black, fontSize: 44, lineHeight: 52 },
+  qr: { alignItems: 'center', gap: 6 },
 });

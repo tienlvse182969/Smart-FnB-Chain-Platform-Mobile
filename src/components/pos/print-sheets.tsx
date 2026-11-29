@@ -2,7 +2,8 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 import { mapOptions } from '@/src/services/barista-api';
-import type { OrderReceipt } from '@/src/services/cashier-api';
+import { absoluteLogoUrl } from '@/src/services/branding-api';
+import { EMPTY_RECEIPT_FOOTER, type OrderReceipt, type ReceiptFooter } from '@/src/services/cashier-api';
 import { dateTime, methodLabel, money } from '@/src/services/printer/format';
 import { PRINT_WIDTH_DOTS } from '@/src/services/printer/raster';
 import { fontFamily } from '@/src/theme/typography';
@@ -12,6 +13,9 @@ import { fontFamily } from '@/src/theme/typography';
  * Máy chỉ in đen/trắng nên chỉ dùng màu đen, chữ từ Medium trở lên và cỡ ≥ 18 để nét không bị mất.
  * Mỗi phiếu rộng đúng `PRINT_WIDTH_DOTS` điểm để khớp 1:1 với đầu in.
  */
+/** Logo mặc định in khi chuỗi chưa đặt logo riêng; cùng ảnh với `assets/invoice/logo.png` của bill PDF ở backend. */
+export const PLATFORM_RECEIPT_LOGO = require('@/assets/logo/logo1.png');
+
 const INK = '#000000';
 const PAPER = '#FFFFFF';
 const VND = 'đ';
@@ -53,9 +57,11 @@ function ItemLine({ item }: { item: OrderReceipt['items'][number] }) {
 
 export function BillSheet({ receipt }: { receipt: OrderReceipt }) {
   const { seller, payment } = receipt;
+  const logo = absoluteLogoUrl(seller.logoUrl);
   return (
     <View style={styles.sheet}>
-      <Image source={require('@/assets/logo/logo1.png')} style={styles.logo} resizeMode="contain" />
+      {/* logo của quán trên tên quán; quán chưa có logo thì in logo mặc định của nền tảng (giống bill PDF) */}
+      <Image source={logo ? { uri: logo } : PLATFORM_RECEIPT_LOGO} style={styles.logo} resizeMode="contain" />
       <Text style={[styles.text, styles.title, styles.center]}>{seller.name}</Text>
       <Text style={[styles.text, styles.center]}>{seller.branchName}</Text>
       {seller.address ? <Text style={[styles.text, styles.small, styles.center]}>{seller.address}</Text> : null}
@@ -63,6 +69,12 @@ export function BillSheet({ receipt }: { receipt: OrderReceipt }) {
 
       <Dash />
       <Text style={[styles.text, styles.title, styles.center]}>HÓA ĐƠN</Text>
+      {receipt.tableNumber != null ? (
+        <>
+          <Text style={[styles.text, styles.strong, styles.center, styles.gapTop]}>SỐ BÀN</Text>
+          <Text style={styles.bigNumber}>{receipt.tableNumber}</Text>
+        </>
+      ) : null}
       <Pair label="Mã đơn" value={receipt.orderCode} />
       <Pair label="Thời gian" value={dateTime(receipt.paidAt)} />
       {receipt.cashier ? <Pair label="Thu ngân" value={receipt.cashier} /> : null}
@@ -83,31 +95,37 @@ export function BillSheet({ receipt }: { receipt: OrderReceipt }) {
           {payment.changeAmount !== null ? <Pair label="Tiền thừa" value={money(payment.changeAmount, VND)} /> : null}
         </>
       ) : null}
-      <Dash />
-      <Text style={[styles.text, styles.center]}>Cảm ơn quý khách!</Text>
+      <SheetFooter footer={receipt.footer ?? EMPTY_RECEIPT_FOOTER} />
     </View>
   );
 }
 
-export function TicketSheet({ receipt }: { receipt: OrderReceipt }) {
+/** Phần Store Manager tuỳ biến (BM-08): wifi, QR đánh giá quán, lời nhắn cuối phiếu. */
+function SheetFooter({ footer }: { footer: ReceiptFooter }) {
   return (
-    <View style={styles.sheet}>
-      <Text style={[styles.text, styles.center]}>{receipt.seller.branchName}</Text>
-      <Text style={[styles.text, styles.center]}>Đơn {receipt.orderCode}</Text>
-      {receipt.callNumber !== null ? (
+    <>
+      {footer.wifiName || footer.wifiPassword ? (
         <>
-          <Text style={[styles.text, styles.strong, styles.center, styles.gapTop]}>SỐ GỌI</Text>
-          <Text style={styles.callNumber}>{String(receipt.callNumber).padStart(3, '0')}</Text>
-          <Text style={[styles.text, styles.small, styles.center]}>Vui lòng chờ gọi số để nhận món</Text>
+          <Dash />
+          <Text style={[styles.text, styles.strong, styles.center]}>WIFI</Text>
+          {footer.wifiName ? <Text style={[styles.text, styles.center]}>Tên: {footer.wifiName}</Text> : null}
+          {footer.wifiPassword ? (
+            <Text style={[styles.text, styles.center]}>Mật khẩu: {footer.wifiPassword}</Text>
+          ) : null}
         </>
       ) : null}
-      {receipt.tracking?.url ? (
-        <View style={styles.qr}>
-          <QRCode value={receipt.tracking.url} size={190} color={INK} backgroundColor={PAPER} />
-          <Text style={[styles.text, styles.small, styles.center]}>Quét mã để theo dõi đơn</Text>
-        </View>
+      {footer.reviewUrl ? (
+        <>
+          <Dash />
+          <View style={styles.qr}>
+            <QRCode value={footer.reviewUrl} size={190} color={INK} backgroundColor={PAPER} />
+            <Text style={[styles.text, styles.small, styles.center]}>Quét mã để đánh giá quán</Text>
+          </View>
+        </>
       ) : null}
-    </View>
+      <Dash />
+      <Text style={[styles.text, styles.center]}>{footer.note ?? 'Cảm ơn quý khách!'}</Text>
+    </>
   );
 }
 
@@ -144,7 +162,7 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
   item: { marginBottom: 6 },
   logo: { width: 200, height: 80, alignSelf: 'center' },
-  callNumber: {
+  bigNumber: {
     color: INK,
     fontFamily: fontFamily.black,
     fontSize: 110,

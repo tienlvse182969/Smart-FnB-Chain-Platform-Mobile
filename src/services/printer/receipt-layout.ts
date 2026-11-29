@@ -1,5 +1,11 @@
 import { mapOptions } from '@/src/services/barista-api';
-import type { CashRefundReceipt, OrderReceipt, RefundReasonCode } from '@/src/services/cashier-api';
+import {
+  EMPTY_RECEIPT_FOOTER,
+  type CashRefundReceipt,
+  type OrderReceipt,
+  type ReceiptFooter,
+  type RefundReasonCode,
+} from '@/src/services/cashier-api';
 import { EscPos, wrap } from './escpos';
 import { dateTime, methodLabel, money } from './format';
 
@@ -14,7 +20,11 @@ function bill(p: EscPos, receipt: OrderReceipt) {
   if (receipt.seller.address) for (const line of wrap(receipt.seller.address, WIDTH)) p.line(line);
   if (receipt.seller.phone) p.line(`ĐT: ${receipt.seller.phone}`);
 
-  p.divider().bold(true).line('HÓA ĐƠN').bold(false).align('left');
+  p.divider().bold(true).line('HÓA ĐƠN').bold(false);
+  if (receipt.tableNumber != null) {
+    p.line('SỐ BÀN').bold(true).size(4).line(String(receipt.tableNumber)).size(1).bold(false);
+  }
+  p.align('left');
   p.row('Mã đơn', receipt.orderCode);
   p.row('Thời gian', dateTime(receipt.paidAt));
   if (receipt.cashier) p.row('Thu ngân', receipt.cashier);
@@ -39,26 +49,36 @@ function bill(p: EscPos, receipt: OrderReceipt) {
     if (receipt.payment.tenderedAmount !== null) p.row('Tiền khách đưa', money(receipt.payment.tenderedAmount));
     if (receipt.payment.changeAmount !== null) p.row('Tiền thừa', money(receipt.payment.changeAmount));
   }
-  p.divider().align('center').line('Cảm ơn quý khách!').feed(3).cut();
-}
-
-function queueTicket(p: EscPos, receipt: OrderReceipt) {
-  p.align('center').line(receipt.seller.branchName).line(`Đơn ${receipt.orderCode}`);
-  if (receipt.callNumber !== null) {
-    p.line('SỐ GỌI').bold(true).size(4).line(String(receipt.callNumber).padStart(3, '0')).size(1).bold(false);
-    p.line('Vui lòng chờ gọi số để nhận món');
-  }
-  if (receipt.tracking?.url) {
-    p.feed(1).qr(receipt.tracking.url).feed(1).line('Quét mã để theo dõi đơn');
-  }
+  footer(p, receipt.footer ?? EMPTY_RECEIPT_FOOTER);
   p.feed(3).cut();
 }
 
-/** Bill + phiếu số gọi (kèm QR theo dõi đơn) bằng chữ ASCII không dấu, cắt giấy giữa hai phiếu. */
+/** Phần Store Manager tuỳ biến (BM-08): wifi, QR đánh giá quán, lời nhắn cuối phiếu. */
+function footer(p: EscPos, info: ReceiptFooter) {
+  p.divider().align('center');
+  if (info.wifiName || info.wifiPassword) {
+    p.bold(true).line('WIFI').bold(false);
+    if (info.wifiName) for (const line of wrap(`Tên: ${info.wifiName}`, WIDTH)) p.line(line);
+    // mật khẩu ngắt cứng theo cột (không ngắt ở khoảng trắng) để in đúng từng ký tự
+    if (info.wifiPassword) for (const line of chunk(`Mật khẩu: ${info.wifiPassword}`, WIDTH)) p.line(line);
+    p.divider();
+  }
+  if (info.reviewUrl) {
+    p.qr(info.reviewUrl).feed(1).line('Quét mã để đánh giá quán').divider();
+  }
+  for (const line of wrap(info.note ?? 'Cảm ơn quý khách!', WIDTH)) p.line(line);
+}
+
+function chunk(text: string, width: number) {
+  const lines: string[] = [];
+  for (let i = 0; i < text.length; i += width) lines.push(text.slice(i, i + width));
+  return lines;
+}
+
+/** Một phiếu duy nhất (bill có số bàn, wifi, QR đánh giá) bằng chữ ASCII không dấu. */
 export function buildReceiptPayload(receipt: OrderReceipt) {
   const p = new EscPos(WIDTH).init();
   bill(p, receipt);
-  queueTicket(p, receipt);
   return p.toBinaryString();
 }
 
