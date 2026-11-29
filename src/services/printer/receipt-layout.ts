@@ -12,6 +12,9 @@ import { dateTime, methodLabel, money } from './format';
 /** Khổ giấy 58mm: font A cho 32 ký tự mỗi dòng. */
 const WIDTH = 32;
 
+/** Dòng cuối của mọi bill (cùng câu với bill PDF của backend); 29 ký tự nên vừa một dòng 58mm. */
+export const POWERED_BY = 'Powered by Smart F&B Platform';
+
 function bill(p: EscPos, receipt: OrderReceipt) {
   p.align('center').bold(true).size(2, 1);
   for (const line of wrap(receipt.seller.name, WIDTH / 2)) p.line(line);
@@ -67,6 +70,7 @@ function footer(p: EscPos, info: ReceiptFooter) {
     p.qr(info.reviewUrl).feed(1).line('Quét mã để đánh giá quán').divider();
   }
   for (const line of wrap(info.note ?? 'Cảm ơn quý khách!', WIDTH)) p.line(line);
+  p.feed(1).line(POWERED_BY);
 }
 
 function chunk(text: string, width: number) {
