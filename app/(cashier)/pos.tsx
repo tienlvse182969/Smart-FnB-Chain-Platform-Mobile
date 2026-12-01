@@ -11,6 +11,7 @@ import { ComboOptionsDialog, type ComboDraft } from '@/src/components/pos/combo-
 import { ItemOptionsDialog, type ItemDraft } from '@/src/components/pos/item-options-dialog';
 import { ALL_CATEGORIES, MenuCategoryTabs } from '@/src/components/pos/menu-category-tabs';
 import { MenuItemCard } from '@/src/components/pos/menu-item-card';
+import { useMenuLiveSync } from '@/src/components/pos/use-menu-live-sync';
 import { SplitPanelLayout } from '@/src/components/split-panel-layout';
 import { StaffAvatarButton } from '@/src/components/staff-avatar';
 import { AppModal } from '@/src/components/ui/app-modal';
@@ -135,6 +136,8 @@ export default function PosScreen() {
   const [reloadToken, setReloadToken] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const pullRefresh = useRef(false);
+  /** Dấu vân tay thực đơn đang hiện — bản tải về giống hệt thì bỏ qua. */
+  const menuFingerprint = useRef('');
 
   const closeCheckout = useCallback((paid: boolean) => {
     setCheckoutOrder(null);
@@ -173,6 +176,19 @@ export default function PosScreen() {
     return () => clearTimeout(timer);
   }, [cartSnapshot, selectedStation]);
 
+  /** Áp thực đơn mới; trả về false nếu y hệt bản đang hiện (khỏi vẽ lại cả lưới). */
+  const applyMenu = useCallback(
+    (result: Awaited<ReturnType<typeof loadCashierMenu>>) => {
+      const fingerprint = JSON.stringify([result.menu, result.categories, result.combos]);
+      if (fingerprint === menuFingerprint.current) return false;
+      menuFingerprint.current = fingerprint;
+      replaceMenu(result.menu, result.categories);
+      setCombos(result.combos);
+      return true;
+    },
+    [replaceMenu],
+  );
+
   useEffect(() => {
     let active = true;
     // kéo xuống để làm mới: giữ nguyên thực đơn đang hiện, chỉ dùng spinner của RefreshControl
@@ -181,14 +197,13 @@ export default function PosScreen() {
     setMenuError(null);
     if (!pulled) {
       setMenuLoading(true);
+      menuFingerprint.current = '';
       replaceMenu([], []);
       setCombos([]);
     }
     loadCashierMenu()
       .then((result) => {
-        if (!active) return;
-        replaceMenu(result.menu, result.categories);
-        setCombos(result.combos);
+        if (active) applyMenu(result);
       })
       .catch((reason) => {
         if (active) setMenuError(reason instanceof Error ? reason.message : 'Không thể tải thực đơn');
@@ -199,13 +214,30 @@ export default function PosScreen() {
         setRefreshing(false);
       });
     return () => { active = false; };
-  }, [reloadToken, replaceMenu, selectedStation?.id]);
+  }, [applyMenu, reloadToken, replaceMenu, selectedStation?.id]);
 
   const refreshMenu = useCallback(() => {
     pullRefresh.current = true;
     setRefreshing(true);
     setReloadToken((value) => value + 1);
   }, []);
+
+  // Pha chế / Store Manager đổi thực đơn (hết món, bật/tắt món, giá, combo, topping) → tải ngầm,
+  // không spinner, không xoá trắng, giữ giỏ, tab và từ khoá; hoãn khi thu ngân đang thao tác.
+  const syncMenu = useCallback(async () => {
+    const result = await loadCashierMenu();
+    if (applyMenu(result)) setMenuError(null);
+  }, [applyMenu]);
+  const noteMenuTouch = useMenuLiveSync({
+    enabled: Boolean(selectedStation),
+    paused:
+      Boolean(picking || pickingCombo || checkoutOrder) ||
+      checkingOut ||
+      confirmingClear ||
+      menuLoading ||
+      refreshing,
+    sync: syncMenu,
+  });
 
   const columns = menuWidth >= 760 ? 4 : menuWidth >= 520 ? 3 : 2;
   const itemWidth = (menuWidth - GRID_PADDING * 2 - GRID_GAP * (columns - 1)) / columns;
@@ -222,18 +254,23 @@ export default function PosScreen() {
         : categories,
     [combos.length, categories, t],
   );
+  // danh mục đang xem vừa bị gỡ khỏi menu (realtime) → tạm hiện "Tất cả" thay vì lưới trống
+  const activeCategory =
+    category === ALL_CATEGORIES || !tabs.length || tabs.some((c) => c.id === category)
+      ? category
+      : ALL_CATEGORIES;
   // lọc theo danh mục ("Tất cả" = mọi món + combo) VÀ từ khoá; tìm không phân biệt hoa/thường, không dấu
   const visibleMenu = useMemo(() => {
     const q = normalizeText(query);
     const filtered = [...combos.map(comboCard), ...menu].filter((m) => {
-      if (category !== ALL_CATEGORIES && m.categoryId !== category) return false;
+      if (activeCategory !== ALL_CATEGORIES && m.categoryId !== activeCategory) return false;
       if (!q) return true;
       const label = tabs.find((c) => c.id === m.categoryId)?.label ?? '';
       return normalizeText(`${m.name} ${label}`).includes(q);
     });
     // món mới (badge "Mới") luôn lên đầu, kể cả trước combo
     return newItemsFirst(filtered, (m) => m);
-  }, [menu, combos, tabs, category, query]);
+  }, [menu, combos, tabs, activeCategory, query]);
   const searching = query.trim().length > 0;
   const total = cart.reduce((s, l) => s + l.unitPrice * l.qty, 0);
   const cartCount = cart.reduce((s, l) => s + l.qty, 0);
@@ -357,7 +394,7 @@ export default function PosScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'right', 'bottom']}>
       <SplitPanelLayout onMainWidth={setMenuWidth} panel={cartPanel}>
-        <View style={styles.menuSide}>
+        <View style={styles.menuSide} onTouchStart={noteMenuTouch}>
           <View style={styles.searchWrap}>
             {/* màn hình dọc: POS không có tiêu đề nên avatar nằm bên trái ô tìm món */}
             <StaffAvatarButton />
@@ -376,7 +413,7 @@ export default function PosScreen() {
           <View style={styles.tabsWrap}>
             <MenuCategoryTabs
               categories={tabs}
-              value={category}
+              value={activeCategory}
               onChange={setCategory}
               allLabel={t('pos.allCategories')}
             />
@@ -389,11 +426,13 @@ export default function PosScreen() {
           ) : null}
           {menuLoading ? <ActivityIndicator style={styles.loader} color={theme.brand_primary} /> : null}
           <FlatList
-            key={`${category}-${columns}`}
+            key={`${activeCategory}-${columns}`}
             style={styles.list}
             data={visibleMenu}
             numColumns={columns}
             keyExtractor={(m) => m.id}
+            // cuộn quán tính còn chạy sau khi nhấc tay → tính là đang thao tác
+            onMomentumScrollEnd={noteMenuTouch}
             columnWrapperStyle={styles.row}
             contentContainerStyle={styles.grid}
             keyboardShouldPersistTaps="handled"
