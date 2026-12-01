@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { Pressable, View, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { InputItem } from '@ant-design/react-native';
@@ -22,10 +22,13 @@ export function Field({
   placeholder,
   onFocus,
   onBlur,
+  inputRef,
   ...rest
 }: Omit<TextInputProps, 'style' | 'onChange' | 'onFocus' | 'onBlur'> & {
   onFocus?: () => void;
   onBlur?: () => void;
+  /** Ref tới ô nhập để chỗ dùng gọi `.focus()` (ví dụ Enter ở email → nhảy xuống mật khẩu). */
+  inputRef?: Ref<InputItem>;
   label?: string;
   left?: ReactNode;
   right?: ReactNode;
@@ -70,6 +73,7 @@ export function Field({
         </Txt>
       ) : null}
       <InputItem
+        ref={inputRef}
         {...(secureTextEntry ? { autoCapitalize: 'none' as const, autoCorrect: false } : null)}
         {...rest}
         value={value}
