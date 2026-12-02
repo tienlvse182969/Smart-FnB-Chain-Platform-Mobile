@@ -1,14 +1,14 @@
 import { toast } from '@/src/components/ui/toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/src/components/empty-state';
 import { CustomerDisplayBar } from '@/src/components/pos/customer-display-bar';
 import { ServerCheckoutDialog } from '@/src/components/pos/server-checkout-dialog';
 import { ComboOptionsDialog, type ComboDraft } from '@/src/components/pos/combo-options-dialog';
-import { ItemOptionsDialog, type ItemDraft } from '@/src/components/pos/item-options-dialog';
+import { DialogItemImage, ItemOptionsDialog, type ItemDraft } from '@/src/components/pos/item-options-dialog';
 import { ALL_CATEGORIES, MenuCategoryTabs } from '@/src/components/pos/menu-category-tabs';
 import { MenuItemCard } from '@/src/components/pos/menu-item-card';
 import { useMenuLiveSync } from '@/src/components/pos/use-menu-live-sync';
@@ -114,6 +114,7 @@ export default function PosScreen() {
     isMenuAvailable,
     addCartLine,
     setCartQty,
+    updateCartLine,
     removeCartLine,
     decrementMenuItem,
     clearCart,
@@ -128,6 +129,8 @@ export default function PosScreen() {
   const [picking, setPicking] = useState<MenuItem | null>(null);
   const [combos, setCombos] = useState<MenuCombo[]>([]);
   const [pickingCombo, setPickingCombo] = useState<MenuCombo | null>(null);
+  /** Dòng giỏ đang được sửa (bấm vào món trong "Đơn đang tạo"); null = đang thêm món mới. */
+  const [editingLine, setEditingLine] = useState<CartLine | null>(null);
   const [checkoutOrder, setCheckoutOrder] = useState<CounterOrder | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -243,6 +246,15 @@ export default function PosScreen() {
   const itemWidth = (menuWidth - GRID_PADDING * 2 - GRID_GAP * (columns - 1)) / columns;
 
   const comboById = useMemo(() => new Map(combos.map((c) => [c.id, c])), [combos]);
+  /** Ảnh cho dòng trong "Đơn đang tạo": `menuItemId` của dòng là id món, hoặc id combo với dòng combo. */
+  const cartImageById = useMemo(
+    () =>
+      new Map<string, string>([
+        ...menu.map((m) => [m.id, m.image] as const),
+        ...combos.map((c) => [c.id, c.image] as const),
+      ]),
+    [menu, combos],
+  );
   const comboDetailsById = useMemo(
     () => new Map(combos.map((c) => [c.id, comboCardDetails(c, (count) => t('pos.comboMore', { count }))])),
     [combos, t],
@@ -280,9 +292,25 @@ export default function PosScreen() {
     return acc;
   }, [cart]);
 
+  /** Thêm dòng mới, hoặc thay nội dung dòng đang sửa (giữ vị trí trong giỏ). */
+  const saveLine = (line: Omit<CartLine, 'key'>) => {
+    if (editingLine) updateCartLine(editingLine.key, line);
+    else addCartLine(line);
+  };
+
+  const closeItemDialog = () => {
+    setPicking(null);
+    setEditingLine(null);
+  };
+
+  const closeComboDialog = () => {
+    setPickingCombo(null);
+    setEditingLine(null);
+  };
+
   const addFromDraft = (draft: ItemDraft) => {
     if (!picking) return;
-    addCartLine({
+    saveLine({
       menuItemId: picking.id,
       name: picking.name,
       qty: draft.qty,
@@ -291,12 +319,12 @@ export default function PosScreen() {
       extras: draft.extras,
       unitPrice: draft.unitPrice,
     });
-    setPicking(null);
+    closeItemDialog();
   };
 
   const addComboFromDraft = (draft: ComboDraft) => {
     if (!pickingCombo) return;
-    addCartLine({
+    saveLine({
       menuItemId: pickingCombo.id,
       name: pickingCombo.name,
       qty: draft.qty,
@@ -305,8 +333,49 @@ export default function PosScreen() {
       unitPrice: draft.unitPrice,
       combo: { comboId: pickingCombo.id, components: draft.components },
     });
-    setPickingCombo(null);
+    closeComboDialog();
   };
+
+  /** Bấm vào món trong "Đơn đang tạo": mở lại dialog chọn tuỳ chọn với lựa chọn cũ để sửa. */
+  const editLine = (line: CartLine) => {
+    if (line.combo) {
+      const combo = comboById.get(line.combo.comboId);
+      if (!combo) {
+        toast.fail(t('pos.lineNotOnMenu'), 2, undefined, false);
+        return;
+      }
+      setEditingLine(line);
+      setPickingCombo(combo);
+      return;
+    }
+    const item = menu.find((m) => m.id === line.menuItemId);
+    if (!item) {
+      toast.fail(t('pos.lineNotOnMenu'), 2, undefined, false);
+      return;
+    }
+    setEditingLine(line);
+    setPicking(item);
+  };
+
+  const itemInitial = useMemo(
+    () =>
+      editingLine && !editingLine.combo
+        ? {
+            qty: editingLine.qty,
+            note: editingLine.note ?? '',
+            options: editingLine.options,
+            extras: editingLine.extras ?? [],
+          }
+        : null,
+    [editingLine],
+  );
+  const comboInitial = useMemo(
+    () =>
+      editingLine?.combo
+        ? { qty: editingLine.qty, note: editingLine.note ?? '', components: editingLine.combo.components }
+        : null,
+    [editingLine],
+  );
 
   const checkout = async () => {
     if (!cart.length || checkingOut) return;
@@ -345,6 +414,7 @@ export default function PosScreen() {
         <FlatList
           style={styles.cartList}
           data={cart}
+          extraData={cartImageById}
           keyExtractor={(l) => l.key}
           contentContainerStyle={styles.cartListContent}
           renderItem={({ item: l }) => {
@@ -352,21 +422,34 @@ export default function PosScreen() {
             const detail = cartLineDetail(l).join('\n');
             return (
               <View style={[styles.cartLine, { borderBottomColor: theme.border_color_thin }]}>
-                <View style={styles.cartLineTitleRow}>
-                  <Txt variant="bodyStrong" numberOfLines={2} style={styles.cartLineName}>
-                    {l.name}
-                    {size ? ` (${size.label})` : ''}
-                  </Txt>
-                  <Txt variant="bodyStrong">{formatVnd(l.unitPrice * l.qty)}</Txt>
-                </View>
-                {detail ? (
-                  <Txt variant="caption" muted>
-                    {detail}
-                  </Txt>
-                ) : null}
+                {/* bấm vào tên / tuỳ chọn để sửa lại món; số lượng và xoá vẫn chỉnh nhanh ở hàng dưới */}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('pos.editLine')}: ${l.name}`}
+                  onPress={() => editLine(l)}
+                  style={({ pressed }) => [styles.cartLineMain, pressed && styles.cartLinePressed]}>
+                  <DialogItemImage uri={cartImageById.get(l.menuItemId)} size={48} />
+                  <View style={styles.cartLineText}>
+                    <View style={styles.cartLineTitleRow}>
+                      <Txt variant="bodyStrong" numberOfLines={2} style={styles.cartLineName}>
+                        {l.name}
+                        {size ? ` (${size.label})` : ''}
+                      </Txt>
+                      <Txt variant="bodyStrong">{formatVnd(l.unitPrice * l.qty)}</Txt>
+                    </View>
+                    {detail ? (
+                      <Txt variant="caption" muted>
+                        {detail}
+                      </Txt>
+                    ) : null}
+                  </View>
+                </Pressable>
                 <View style={styles.cartLineFoot}>
                   <Stepper value={l.qty} size="sm" onChange={(q) => setCartQty(l.key, q)} />
-                  <IconButton name="remove" size={15} onPress={() => removeCartLine(l.key)} />
+                  <View style={styles.cartLineActions}>
+                    <IconButton name="edit" size={15} onPress={() => editLine(l)} />
+                    <IconButton name="remove" size={15} onPress={() => removeCartLine(l.key)} />
+                  </View>
                 </View>
               </View>
             );
@@ -377,10 +460,13 @@ export default function PosScreen() {
       <View style={[styles.divider, { backgroundColor: theme.border_color_thin }]} />
       <View style={styles.cartFooter}>
         <View style={styles.summaryRow}>
+          <Txt variant="title" muted>
+            {t('pos.totalLabel')}
+          </Txt>
           <Txt style={styles.summaryTotal}>{formatVnd(total)}</Txt>
         </View>
         <Btn
-          label={t('pos.checkoutBtn', { total: formatVnd(total) })}
+          label={t('pos.checkoutBtn')}
           icon="payment"
           block
           disabled={cart.length === 0}
@@ -474,13 +560,15 @@ export default function PosScreen() {
       <ItemOptionsDialog
         visible={!!picking}
         item={picking}
-        onDismiss={() => setPicking(null)}
+        initial={itemInitial}
+        onDismiss={closeItemDialog}
         onConfirm={addFromDraft}
       />
       <ComboOptionsDialog
         visible={!!pickingCombo}
         combo={pickingCombo}
-        onDismiss={() => setPickingCombo(null)}
+        initial={comboInitial}
+        onDismiss={closeComboDialog}
         onConfirm={addComboFromDraft}
       />
       <AppModal
@@ -532,6 +620,10 @@ const styles = StyleSheet.create({
   cartList: { flex: 1 },
   cartListContent: { padding: 14 },
   cartLine: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 6 },
+  cartLineMain: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  cartLineText: { flex: 1, gap: 6 },
+  cartLinePressed: { opacity: 0.55 },
+  cartLineActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   cartLineTitleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   cartLineName: { flexShrink: 1 },
   cartLineFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

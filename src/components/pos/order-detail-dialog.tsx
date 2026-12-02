@@ -454,6 +454,7 @@ export function OrderDetailDialog({
 
         <ReceiptPreview
           order={order}
+          payment={receipt?.payment}
           branchName={receipt?.seller.branchName}
           tableNumber={receipt?.tableNumber}
           footer={receipt?.footer}

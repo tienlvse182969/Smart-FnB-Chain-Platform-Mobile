@@ -4,8 +4,8 @@ import { SIZE_GROUP_ID, type MenuItem, type OrderOption, type SelectedExtra } fr
 export const extrasTotal = (extras: SelectedExtra[] = []) =>
   extras.reduce((sum, e) => sum + e.price * e.qty, 0);
 
-/** Nhãn ngắn cho topping, vd. "+Pudding trứng ×2". */
-export const extraLabel = (e: SelectedExtra) => `+${e.label}${e.qty > 1 ? ` ×${e.qty}` : ''}`;
+/** Nhãn ngắn cho topping, vd. "Thêm Pudding trứng ×2" (dùng ở giỏ POS và màn hình khách). */
+export const extraLabel = (e: SelectedExtra) => `Thêm ${e.label}${e.qty > 1 ? ` ×${e.qty}` : ''}`;
 
 /** groupId → các choiceId đã chọn */
 export type OptionSelection = Record<string, string[]>;

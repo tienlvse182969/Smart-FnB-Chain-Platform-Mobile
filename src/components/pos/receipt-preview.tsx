@@ -5,7 +5,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { useBrand } from '@/src/branding/branding-context';
 import { clockAt, formatVnd } from '@/src/data/format';
 import type { HistoryOrder, Order } from '@/src/data/types';
-import type { ReceiptFooter } from '@/src/services/cashier-api';
+import type { OrderReceipt, ReceiptFooter } from '@/src/services/cashier-api';
 import { paymentMethodKey } from '@/src/i18n/labels';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
@@ -22,6 +22,7 @@ export function ReceiptPreview({
   branchName: branch,
   tableNumber,
   footer,
+  payment,
 }: {
   order: Order | HistoryOrder;
   /** tên chi nhánh thật (từ receipt API); chưa có thì ẩn dòng chi nhánh */
@@ -30,10 +31,14 @@ export function ReceiptPreview({
   tableNumber?: number | null;
   /** wifi, QR đánh giá, lời nhắn cuối phiếu do Store Manager cấu hình (từ receipt API) */
   footer?: ReceiptFooter | null;
+  /** tiền khách đưa / tiền thừa của lần thu tiền mặt (từ receipt API), giống dòng trên bản in */
+  payment?: Pick<OrderReceipt['payment'] & {}, 'tenderedAmount' | 'changeAmount'> | null;
 }) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const brand = useBrand();
+  const tendered = payment?.tenderedAmount != null ? Number(payment.tenderedAmount) : null;
+  const change = payment?.changeAmount != null ? Number(payment.changeAmount) : 0;
 
   return (
     <View style={[styles.wrap, { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin }]}>
@@ -103,6 +108,20 @@ export function ReceiptPreview({
               {t('orders.method')}
             </Txt>
             <Txt variant="caption">{t(paymentMethodKey[order.payment.method])}</Txt>
+          </View>
+        </>
+      ) : null}
+      {tendered !== null && change > 0 ? (
+        <>
+          <View style={styles.totalRow}>
+            <Txt variant="caption" muted>
+              {t('receipt.tendered')}
+            </Txt>
+            <Txt variant="caption">{formatVnd(tendered)}</Txt>
+          </View>
+          <View style={styles.totalRow}>
+            <Txt variant="bodyStrong">{t('receipt.change')}</Txt>
+            <Txt variant="bodyStrong">{formatVnd(change)}</Txt>
           </View>
         </>
       ) : null}

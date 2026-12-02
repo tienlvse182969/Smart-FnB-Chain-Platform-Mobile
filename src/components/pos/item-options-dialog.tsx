@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { formatVnd } from '@/src/data/format';
 import {
@@ -72,11 +72,59 @@ export function OptionRow({
   );
 }
 
+/** Ảnh món bên trái tên món ở dialog tuỳ chỉnh; món chưa có ảnh thì hiện khung rỗng như thẻ món trên menu. */
+export function DialogItemImage({ uri, size = 64 }: { uri?: string; size?: number }) {
+  const theme = useAppTheme();
+  const box = { width: size, height: size, borderRadius: Math.round(size * 0.16) };
+  if (!uri) {
+    return (
+      <View style={[box, styles.itemImageEmpty, { backgroundColor: theme.fill_body }]}>
+        <Icon name="brand" size={Math.round(size * 0.38)} color={theme.color_text_caption} strokeWidth={1.4} />
+      </View>
+    );
+  }
+  return (
+    // Image của React Native (không dùng expo-image): xem ghi chú ở menu-item-card — giữ blur của AppModal.
+    <Image
+      key={uri}
+      source={{ uri }}
+      style={[box, { backgroundColor: theme.fill_body }]}
+      resizeMode="cover"
+      // ảnh menu là ảnh gốc upload (tới 5MB): giải nén theo kích thước hiển thị
+      resizeMethod="resize"
+      fadeDuration={150}
+      accessibilityIgnoresInvertColors
+    />
+  );
+}
+
 /** Topping đã chọn, theo thứ tự của món, bỏ các loại 0 phần. */
 export function extrasFromSelection(item: MenuItem, selected: ExtraSelection): SelectedExtra[] {
   return (item.extras ?? [])
     .filter((e) => (selected[e.id] ?? 0) > 0)
     .map((e) => ({ extraId: e.id, label: e.label, price: e.price, qty: selected[e.id] }));
+}
+
+/**
+ * Dựng lại lựa chọn từ tuỳ chọn đã lưu trong giỏ (khi sửa dòng). Lựa chọn không còn trên menu thì bỏ;
+ * nhóm bắt buộc bị trống sau khi bỏ thì lấy lại mặc định của nhóm đó.
+ */
+export function selectionFromOptions(item: MenuItem, options: OrderOption[]): OptionSelection {
+  const defaults = defaultSelection(item);
+  const out: OptionSelection = {};
+  for (const g of item.options) {
+    const kept = options
+      .filter((o) => o.groupId === g.id && g.choices.some((c) => c.id === o.choiceId))
+      .map((o) => o.choiceId)
+      .slice(0, g.max);
+    out[g.id] = kept.length || !g.required ? kept : defaults[g.id] ?? [];
+  }
+  return out;
+}
+
+/** extraId → số phần, từ topping đã lưu trong giỏ. */
+export function extraSelectionFrom(extras: SelectedExtra[] | undefined): ExtraSelection {
+  return Object.fromEntries((extras ?? []).map((e) => [e.extraId, e.qty]));
 }
 
 /** Tổng phần topping vượt giới hạn của món, hoặc có topping đã hết. */
@@ -207,11 +255,14 @@ export function ItemOptionsDialog({
   item,
   onDismiss,
   onConfirm,
+  initial,
 }: {
   visible: boolean;
   item: MenuItem | null;
   onDismiss: () => void;
   onConfirm: (draft: ItemDraft) => void;
+  /** Có khi sửa lại một dòng đã có trong giỏ: mở dialog với lựa chọn cũ, nút đổi thành "Cập nhật". */
+  initial?: Omit<ItemDraft, 'unitPrice'> | null;
 }) {
   const { t } = useTranslation();
   const { isOptionAvailable } = useStore();
@@ -224,12 +275,12 @@ export function ItemOptionsDialog({
 
   useEffect(() => {
     if (!visible || !item) return;
-    setQty(1);
-    setNote('');
-    setSelected(defaultSelection(item));
-    setExtraSel({});
+    setQty(initial?.qty ?? 1);
+    setNote(initial?.note ?? '');
+    setSelected(initial ? selectionFromOptions(item, initial.options) : defaultSelection(item));
+    setExtraSel(initial ? extraSelectionFrom(initial.extras) : {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, item?.id]);
+  }, [visible, item?.id, initial]);
 
   const { unitPrice, options, extras, valid } = useMemo(() => {
     if (!item) return { unitPrice: 0, options: [] as OrderOption[], extras: [] as SelectedExtra[], valid: false };
@@ -250,11 +301,14 @@ export function ItemOptionsDialog({
     <AppModal
       visible={visible}
       title={item.name}
+      titleLeading={<DialogItemImage uri={item.image} />}
       onClose={onDismiss}
       actions={[
         { text: t('common.cancel'), onPress: onDismiss },
         {
-          text: t('itemOptionsDialog.addBtn', { total: formatVnd(unitPrice * qty) }),
+          text: t(initial ? 'itemOptionsDialog.updateBtn' : 'itemOptionsDialog.addBtn', {
+            total: formatVnd(unitPrice * qty),
+          }),
           onPress: () => onConfirm({ qty, note: note.trim(), options, extras, unitPrice }),
           primary: true,
           disabled: !valid,
@@ -306,6 +360,7 @@ export const optionStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   ...optionStyles,
+  itemImageEmpty: { alignItems: 'center', justifyContent: 'center' },
   optRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7 },
   extraRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
   optLabel: { flex: 1 },

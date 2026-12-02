@@ -54,6 +54,7 @@ export function AppModal({
   visible,
   title,
   icon,
+  titleLeading,
   onClose,
   children,
   actions,
@@ -62,6 +63,8 @@ export function AppModal({
   visible: boolean;
   title: string;
   icon?: IconName;
+  /** Nội dung nằm bên trái tiêu đề (vd. ảnh món); có thì tiêu đề căn trái và bỏ `icon`. */
+  titleLeading?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   actions?: ModalAction[];
@@ -152,14 +155,26 @@ export function AppModal({
           <Animated.View onLayout={onDialogLayout} style={[styles.dialog, { width: dialogWidth }, dialogStyle]}>
             <GlassLayer frame={frame} backdrop={backdrop} blur={GLASS_BLUR} veil={GLASS_VEIL} />
             <View style={styles.body}>
-              {icon ? (
-                <View style={styles.icon}>
-                  <Icon name={icon} size={32} />
+              {titleLeading ? (
+                // vd. ảnh món bên trái, tên bên phải (căn trái thay vì căn giữa)
+                <View style={styles.titleRow}>
+                  {titleLeading}
+                  <Txt variant="h2" style={styles.titleBeside}>
+                    {title}
+                  </Txt>
                 </View>
-              ) : null}
-              <Txt variant="h2" style={styles.title}>
-                {title}
-              </Txt>
+              ) : (
+                <>
+                  {icon ? (
+                    <View style={styles.icon}>
+                      <Icon name={icon} size={32} />
+                    </View>
+                  ) : null}
+                  <Txt variant="h2" style={styles.title}>
+                    {title}
+                  </Txt>
+                </>
+              )}
               <View style={styles.content}>{children}</View>
               {actions && actions.length > 0 ? (
                 <View style={styles.actions}>
@@ -198,6 +213,9 @@ const styles = StyleSheet.create({
   body: { flexShrink: 1, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 20 },
   icon: { alignItems: 'center', marginBottom: 10 },
   title: { marginBottom: 12, textAlign: 'center', fontFamily: fontFamily.semibold },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  // tiêu đề cạnh ảnh (tên món / combo): to hơn h2 để nổi hơn tên thành phần bên dưới
+  titleBeside: { flex: 1, fontFamily: fontFamily.bold, fontSize: 24, lineHeight: 30 },
   content: { flexShrink: 1, gap: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
 });

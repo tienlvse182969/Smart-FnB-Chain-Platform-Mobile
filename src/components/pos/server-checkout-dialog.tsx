@@ -1,6 +1,6 @@
 import { toast } from '@/src/components/ui/toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'react-native-qrcode-svg';
 
@@ -45,6 +45,9 @@ import {
 type PaymentTab = 'cash' | 'qr';
 type PrintState = 'idle' | 'printing' | 'done' | 'failed' | 'unconfigured' | 'skipped';
 
+/** Gợi ý tiền khách đưa lớn hơn mức này bị ẩn (tránh gợi ý vô lý như 45.000.000). */
+const MAX_SUGGESTED_TENDER = 10_000_000;
+
 export function ServerCheckoutDialog({
   order,
   cartSnapshot,
@@ -59,6 +62,8 @@ export function ServerCheckoutDialog({
   const { selectedStation } = useStation();
   const [tendered, setTendered] = useState('');
   const [paidOrder, setPaidOrder] = useState<CounterOrder | null>(null);
+  /** Tiền thừa trả khách của lần thu tiền mặt vừa xong (0 = không có / thanh toán QR). */
+  const [paidChange, setPaidChange] = useState(0);
   const [tab, setTab] = useState<PaymentTab>('cash');
   const [qrPayment, setQrPayment] = useState<PayosPayment | null>(null);
   /** Thao tác đang gửi lên server — tách theo loại để spinner chỉ hiện trên đúng nút đã bấm. */
@@ -85,6 +90,7 @@ export function ServerCheckoutDialog({
 
   useEffect(() => {
     setPaidOrder(null);
+    setPaidChange(0);
     printJobIds.current = undefined;
     setTab('cash');
     setQrPayment(null);
@@ -285,6 +291,13 @@ export function ServerCheckoutDialog({
   const total = Number(order?.totalAmount ?? 0);
   const tenderedAmount = Number(tendered.replace(/[^0-9]/g, ''));
   const change = useMemo(() => Math.max(0, tenderedAmount - total), [tenderedAmount, total]);
+  // Gợi ý nhập nhanh: gõ 45 → 45.000 / 450.000 / 4.500.000 (chỉ khi số gõ vào nhỏ hơn 1.000).
+  const tenderedSuggestions = useMemo(() => {
+    if (tenderedAmount <= 0 || tenderedAmount >= 1000) return [];
+    return [1_000, 10_000, 100_000]
+      .map((m) => tenderedAmount * m)
+      .filter((v) => v <= MAX_SUGGESTED_TENDER);
+  }, [tenderedAmount]);
   if (!order) return null;
 
   /** Chưa in xong lần đầu: hiện ô số bàn và các nút in. */
@@ -332,6 +345,7 @@ export function ServerCheckoutDialog({
       const result = await collectCash(order.id, selectedStation.id, tenderedAmount);
       // job in backend tạo khi thu tiền; dùng lại khi thu ngân bấm in sau khi nhập số bàn
       printJobIds.current = result.printJobs?.map((job) => job.id);
+      setPaidChange(Math.max(0, tenderedAmount - total));
       setPaidOrder(result.order);
       void updateCustomerDisplay(selectedStation.id, {
         ...cartSnapshot,
@@ -485,6 +499,12 @@ export function ServerCheckoutDialog({
           contentContainerStyle={styles.success}
           keyboardShouldPersistTaps="handled">
           <Txt variant="body">Đơn đã được chuyển tới pha chế.</Txt>
+          {paidChange > 0 ? (
+            <View style={styles.changeBox}>
+              <Txt variant="caption" muted>TIỀN THỪA TRẢ KHÁCH</Txt>
+              <Txt style={styles.changeAmount}>{formatVnd(paidChange)}</Txt>
+            </View>
+          ) : null}
           {showPrintStep ? (
             <View style={styles.tableStep}>
               <Txt variant="bodyStrong">Số bàn</Txt>
@@ -553,10 +573,27 @@ export function ServerCheckoutDialog({
             <>
               <Field
                 label="Tiền khách đưa"
-                value={tendered}
-                onChangeText={setTendered}
+                // `tendered` chỉ giữ chữ số; hiển thị có dấu chấm ngăn cách hàng nghìn (45.000).
+                value={tendered ? tenderedAmount.toLocaleString('vi-VN') : ''}
+                onChangeText={(text) => setTendered(text.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
+                clearable
               />
+              {tenderedSuggestions.length > 0 ? (
+                <View style={styles.suggestions}>
+                  {tenderedSuggestions.map((value) => (
+                    <Pressable
+                      key={value}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Nhập ${formatVnd(value)}`}
+                      // onPressIn: chọn ngay khi chạm, không đợi nhả tay.
+                      onPressIn={() => setTendered(String(value))}
+                      style={({ pressed }) => [styles.suggestion, pressed && styles.suggestionPressed]}>
+                      <Txt variant="bodyStrong">{value.toLocaleString('vi-VN')}</Txt>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
               <View style={styles.row}>
                 <Txt muted>Tiền thừa</Txt>
                 <Txt variant="bodyStrong">{formatVnd(change)}</Txt>
@@ -649,6 +686,19 @@ const styles = StyleSheet.create({
   totalBox: { alignItems: 'center', gap: 4 },
   total: { fontFamily: fontFamily.black, fontSize: 36, lineHeight: 44 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
+  changeBox: { alignItems: 'center', gap: 2 },
+  changeAmount: { fontFamily: fontFamily.black, fontSize: 32, lineHeight: 40 },
+  suggestions: { flexDirection: 'row', gap: 8 },
+  suggestion: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D9D9D9',
+    backgroundColor: '#FFF',
+  },
+  suggestionPressed: { backgroundColor: '#EEE' },
   qrArea: { alignItems: 'center', gap: 10 },
   qrFrame: { padding: 12, borderRadius: 8, backgroundColor: '#FFF' },
   scroll: { maxHeight: 620 },
