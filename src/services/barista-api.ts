@@ -1,4 +1,5 @@
 import { apiClient } from '@/src/lib/api-client';
+import { syncServerClock } from '@/src/data/server-clock';
 import type { Batch, OrderOption } from '@/src/data/types';
 
 type ApiOptionSnapshot = {
@@ -29,6 +30,8 @@ type ApiBatch = {
     id: string;
     sequence: number;
     callNumber: number | null;
+    /** số bàn của đơn (null = chưa gán bàn) */
+    pagerNumber?: number | null;
     options: unknown;
     specialInstructions: string | null;
   }[];
@@ -41,7 +44,8 @@ export type ReadyCounterOrder = {
   readyAt: string | null;
   pagerNumber?: number | null;
   pagerNotifiedAt?: string | null;
-  items: { id: string; itemName: string; quantity: number }[];
+  /** `menuItemId` để lấy ảnh món; backend cũ chưa trả thì màn hình dò theo tên món. */
+  items: { id: string; itemName: string; quantity: number; menuItemId?: string | null }[];
 };
 
 /**
@@ -70,7 +74,8 @@ export function mapOptions(value: unknown): OrderOption[] {
 }
 
 export async function loadBaristaQueue(): Promise<Batch[]> {
-  const { data } = await apiClient.get<ApiBatch[]>('/barista/queue');
+  const { data, headers } = await apiClient.get<ApiBatch[]>('/barista/queue');
+  syncServerClock(headers['x-server-time']);
   return data.map((batch) => ({
     key: batch.id,
     menuItemId: batch.menuItemId,
@@ -83,6 +88,7 @@ export async function loadBaristaQueue(): Promise<Batch[]> {
     entries: batch.units.map((unit) => ({
       orderId: '',
       callNumber: unit.callNumber ?? 0,
+      tableNumber: unit.pagerNumber ?? undefined,
       paidAt: batch.oldestPaidAt,
       line: {
         id: unit.id,
@@ -102,7 +108,8 @@ export async function loadBaristaQueue(): Promise<Batch[]> {
 }
 
 export async function loadReadyOrders() {
-  const { data } = await apiClient.get<ReadyCounterOrder[]>('/barista/ready-orders');
+  const { data, headers } = await apiClient.get<ReadyCounterOrder[]>('/barista/ready-orders');
+  syncServerClock(headers['x-server-time']);
   return data;
 }
 

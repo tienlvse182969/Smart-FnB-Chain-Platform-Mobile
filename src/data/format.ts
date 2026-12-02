@@ -1,5 +1,7 @@
 import i18n from '@/src/i18n';
 
+import { serverNow } from './server-clock';
+
 export const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}₫`;
 
 export function timeAgo(iso: string): string {
@@ -19,8 +21,9 @@ export function clockAt(iso: string): string {
   return new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }
 
-export function durationSince(iso: string): string {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+/** Thời gian đã trôi qua từ `iso`; mặc định tính theo giờ server (xem server-clock), không theo đồng hồ máy. */
+export function durationSince(iso: string, now: number = serverNow()): string {
+  const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return h > 0

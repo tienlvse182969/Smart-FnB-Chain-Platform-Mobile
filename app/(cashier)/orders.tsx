@@ -222,10 +222,22 @@ export default function OrdersScreen() {
                     opacity: pressed ? 0.7 : 1,
                   },
                 ]}>
+                {/* Ô đầu dòng luôn là số đơn, cùng kiểu chữ "ĐƠN" nhỏ phía trên như màn pha chế;
+                    số bàn (nếu có) nằm ở thẻ nhỏ cạnh trạng thái. */}
                 <View style={[styles.callBox, { borderColor: theme.border_color_base }]}>
-                  <Txt style={styles.callNumber}>
-                    {o.callNumber !== undefined ? String(o.callNumber).padStart(3, '0') : '—'}
+                  <Txt variant="tiny" muted style={styles.callLabel}>
+                    {t('baristaQueue.orderLabel')}
                   </Txt>
+                  {o.callNumber !== undefined ? (
+                    <Txt style={styles.callNumber}>{String(o.callNumber).padStart(3, '0')}</Txt>
+                  ) : o.status === 'Đã huỷ' ? (
+                    // đơn huỷ trước khi thanh toán không có số: ô đọc thành "ĐƠN / Đã huỷ"
+                    <Txt style={[styles.callCancelled, { color: theme.brand_error }]} numberOfLines={1}>
+                      {t('status.order.cancelled')}
+                    </Txt>
+                  ) : (
+                    <Txt style={styles.callNumber}>—</Txt>
+                  )}
                 </View>
                 <View style={styles.info}>
                   <Txt variant="bodyStrong" numberOfLines={1}>
@@ -297,7 +309,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  callNumber: { fontFamily: fontFamily.black, fontSize: 24, lineHeight: 30 },
+  callLabel: { textTransform: 'uppercase', lineHeight: 14 },
+  callNumber: { fontFamily: fontFamily.black, fontSize: 22, lineHeight: 26 },
+  callCancelled: { fontFamily: fontFamily.bold, fontSize: 13, lineHeight: 26 },
   info: { flex: 1, gap: 3 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   pagerTag: {

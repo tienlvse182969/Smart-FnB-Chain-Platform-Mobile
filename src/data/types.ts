@@ -236,6 +236,8 @@ export type OrderRefundRef = { id: string; amount?: number; at?: string };
 export type BatchEntry = {
   orderId: string;
   callNumber: number;
+  /** số bàn khách đã gán cho đơn — thẻ mẻ hiện số này thay số gọi khi có */
+  tableNumber?: number;
   paidAt: string;
   line: OrderLine;
 };
