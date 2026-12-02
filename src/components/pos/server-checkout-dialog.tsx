@@ -43,7 +43,7 @@ import {
 } from '@/src/services/pending-payment-storage';
 
 type PaymentTab = 'cash' | 'qr';
-type PrintState = 'idle' | 'printing' | 'done' | 'failed' | 'unconfigured';
+type PrintState = 'idle' | 'printing' | 'done' | 'failed' | 'unconfigured' | 'skipped';
 
 export function ServerCheckoutDialog({
   order,
@@ -80,6 +80,8 @@ export function ServerCheckoutDialog({
   const recheckRunning = useRef(false);
   /** PrintJob backend tạo khi thu tiền mặt; nhánh PayOS không có nên tự tìm theo đơn. */
   const printJobIds = useRef<string[] | undefined>(undefined);
+  /** Mã lần in hiện tại; "Bỏ qua in" đổi mã để kết quả của lần in đang treo không ghi đè trạng thái nữa. */
+  const printRun = useRef(0);
 
   useEffect(() => {
     setPaidOrder(null);
@@ -115,14 +117,17 @@ export function ServerCheckoutDialog({
   // In không chặn thanh toán (BR-21): lỗi chỉ hiện trạng thái và cho in lại.
   const printBill = useCallback(
     async (orderId: string) => {
+      const run = ++printRun.current;
       setPrintState('printing');
       setPrintError(null);
       try {
         await printOrderReceipt(orderId, selectedStation, printJobIds.current);
+        if (run !== printRun.current) return;
         setPrintState('done');
         // mask=false để toast không chặn thu ngân bấm "Đơn mới"
         toast.success(t('checkout.printed'), 1.5, undefined, false);
       } catch (failure) {
+        if (run !== printRun.current) return;
         setPrintFailure(toPrintFailure(failure));
         if (failure instanceof PrinterNotConfiguredError) {
           setPrintState('unconfigured');
@@ -167,6 +172,14 @@ export function ServerCheckoutDialog({
       }
     }
     await printBill(paidOrder.id);
+  };
+
+  /** Bỏ qua lần in đang chờ: sang màn thanh toán thành công (số bàn + "Đơn mới"), lần in treo chạy nền không ảnh hưởng nữa. */
+  const skipPrint = () => {
+    printRun.current += 1;
+    setPrintState('skipped');
+    setPrintError(null);
+    setPrintFailure(null);
   };
 
   useEffect(() => {
@@ -435,12 +448,19 @@ export function ServerCheckoutDialog({
               // cùng hàng với "Đơn mới"; ẩn đi sau khi đã in (lúc đó chỉ còn "In lại" khi lỗi)
               ...(showPrintStep
                 ? [
-                    {
-                      text: 'In không kèm số bàn',
-                      plain: true,
-                      onPress: () => void assignTableAndPrint(true),
-                      disabled: assigningTable || printState === 'printing',
-                    },
+                    printState === 'printing'
+                      ? {
+                          // đang in: máy in treo/chậm thì thu ngân thoát ngay, không bắt khách chờ
+                          text: 'Bỏ qua in',
+                          plain: true,
+                          onPress: skipPrint,
+                        }
+                      : {
+                          text: 'In không kèm số bàn',
+                          plain: true,
+                          onPress: () => void assignTableAndPrint(true),
+                          disabled: assigningTable,
+                        },
                     {
                       text: 'In hoá đơn',
                       icon: 'print' as const,
@@ -502,6 +522,7 @@ export function ServerCheckoutDialog({
           )}
           {printState === 'printing' ? <Txt variant="caption" muted>Đang in hoá đơn…</Txt> : null}
           {printState === 'done' ? <Txt variant="caption" muted>Đã in hoá đơn.</Txt> : null}
+          {printState === 'skipped' ? <Txt variant="caption" muted>Đã bỏ qua in hoá đơn.</Txt> : null}
           {printState === 'unconfigured' ? (
             <Txt variant="caption" muted>Chưa chọn máy in. Vào Tài khoản &gt; Máy in hóa đơn để chọn.</Txt>
           ) : null}

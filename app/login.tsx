@@ -298,6 +298,7 @@ const styles = StyleSheet.create({
   selectedText: { alignSelf: 'stretch', textAlign: 'center' },
   footer: { alignItems: 'center', gap: 4, marginTop: -4 },
   privacy: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
-  privacyText: { textDecorationLine: 'underline' },
+  // paddingRight: chừa dư bề ngang, tránh Android đo hụt làm mất chữ cuối ("tư").
+  privacyText: { textDecorationLine: 'underline', paddingRight: 4 },
   version: { textAlign: 'center' },
 });
