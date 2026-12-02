@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { Pressable, View, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { InputItem } from '@ant-design/react-native';
@@ -22,10 +22,16 @@ export function Field({
   placeholder,
   onFocus,
   onBlur,
+  inputRef,
+  clearable,
   ...rest
 }: Omit<TextInputProps, 'style' | 'onChange' | 'onFocus' | 'onBlur'> & {
   onFocus?: () => void;
   onBlur?: () => void;
+  /** Hiện nút ✕ xoá hết khi ô đang được chọn và có nội dung. */
+  clearable?: boolean;
+  /** Ref tới ô nhập để chỗ dùng gọi `.focus()` (ví dụ Enter ở email → nhảy xuống mật khẩu). */
+  inputRef?: Ref<InputItem>;
   label?: string;
   left?: ReactNode;
   right?: ReactNode;
@@ -36,9 +42,20 @@ export function Field({
   // Ô mật khẩu có nút con mắt để xem lại ký tự đã nhập (trừ khi nơi dùng tự truyền `right`).
   const [revealed, setRevealed] = useState(false);
   const masked = !!secureTextEntry && !revealed;
+  const showClear = !!clearable && focused && !!value;
   const trailing =
     right ??
-    (secureTextEntry ? (
+    (showClear ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Xoá hết"
+        hitSlop={10}
+        // onPressIn: chạy trước khi ô nhập mất focus nên nút không biến mất giữa chừng.
+        onPressIn={() => onChangeText?.('')}
+        style={{ paddingLeft: 8 }}>
+        <Icon name="clear" size={18} color={theme.color_text_caption} />
+      </Pressable>
+    ) : secureTextEntry ? (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={revealed ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
@@ -70,6 +87,7 @@ export function Field({
         </Txt>
       ) : null}
       <InputItem
+        ref={inputRef}
         {...(secureTextEntry ? { autoCapitalize: 'none' as const, autoCorrect: false } : null)}
         {...rest}
         value={value}

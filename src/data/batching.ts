@@ -1,3 +1,4 @@
+import { serverNow } from './server-clock';
 import type { Batch, BatchEntry, Order } from './types';
 
 /** Cửa sổ gom W — ly chỉ được gom với ly đầu mẻ nếu thanh toán cách nhau không quá W (mục 8.4). */
@@ -104,8 +105,11 @@ export function buildBatches(orders: Order[]): Batch[] {
 
 export type WaitLevel = 'bình thường' | 'sắp trễ' | 'trễ';
 
-/** Mức chờ của mẻ tính từ ly thanh toán sớm nhất — đổi màu thẻ mẻ ở màn hình pha chế (mục 4.7). */
-export function waitLevelOf(paidAt: string, now = Date.now()): WaitLevel {
+/**
+ * Mức chờ tính từ mốc `paidAt`: thẻ mẻ dùng giờ thanh toán của ly sớm nhất (mục 4.7), cột Sẵn sàng
+ * nhận dùng giờ đơn sẵn sàng (khách chờ lấy đồ) — cả hai đổi màu theo cùng ngưỡng.
+ */
+export function waitLevelOf(paidAt: string, now = serverNow()): WaitLevel {
   const mins = (now - new Date(paidAt).getTime()) / 60_000;
   if (mins > 10) return 'trễ';
   if (mins >= 5) return 'sắp trễ';

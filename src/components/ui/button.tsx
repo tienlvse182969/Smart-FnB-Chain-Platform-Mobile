@@ -72,7 +72,9 @@ export function Btn({
         ) : icon ? (
           <Icon name={icon} size={size === 'sm' ? 15 : 17} color={fg} />
         ) : null}
-        <Txt variant="bodyStrong" color={fg}>
+        {/* paddingRight: chừa dư vài px cho chữ — Android đôi khi đo hụt bề ngang so với lúc vẽ (font tuỳ chỉnh),
+            Text bị ngắt dòng và dòng cuối ("khẩu?") bị cắt mất. */}
+        <Txt variant="bodyStrong" color={fg} style={{ paddingRight: 4 }}>
           {label}
         </Txt>
       </View>

@@ -12,8 +12,11 @@ import { useAppTheme } from '@/src/theme/use-theme';
 import { Icon } from '../ui/icon';
 import { Txt } from '../ui/txt';
 
-/** Màu ngữ nghĩa cố định — không đổi theo màu thương hiệu (BR-42). */
-const LEVEL_COLOR = {
+/**
+ * Màu ngữ nghĩa cố định — không đổi theo màu thương hiệu (BR-42). Dùng chung cho thẻ mẻ và cột
+ * Sẵn sàng nhận (khách chờ lấy đồ lâu).
+ */
+export const WAIT_LEVEL_COLOR = {
   'bình thường': undefined,
   'sắp trễ': { bg: '#FFF3D6', border: '#B7791F' },
   trễ: { bg: '#FBDBD8', border: '#C0392B' },
@@ -98,7 +101,7 @@ export function BatchCard({
   const theme = useAppTheme();
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const level = LEVEL_COLOR[waitLevelOf(batch.oldestPaidAt, now)];
+  const level = WAIT_LEVEL_COLOR[waitLevelOf(batch.oldestPaidAt, now)];
   const lineIds = batch.entries.map((e) => e.line.id);
   const started = batch.state === 'started';
   // Mẻ chỉ một phần: không cần nút Xong từng phần, nút dưới chỉ ghi "Xong".
@@ -147,7 +150,7 @@ export function BatchCard({
             </Txt>
             <View style={[styles.waitBadge, level ? { backgroundColor: level.bg } : null]}>
               <Txt style={[styles.wait, level ? { color: level.border } : null]} numberOfLines={1}>
-                {t('baristaQueue.waited', { duration: durationSince(batch.oldestPaidAt) })}
+                {t('baristaQueue.waited', { duration: durationSince(batch.oldestPaidAt, now) })}
               </Txt>
             </View>
           </View>
@@ -159,8 +162,14 @@ export function BatchCard({
           const extras = customOptions(e.line.options).filter((o) => o.groupId !== SIZE_GROUP_ID);
           return (
             <View key={e.line.id} style={styles.cupRow}>
+              {/* Số bàn để biết mang ly ra bàn nào; đơn chưa gán bàn mới hiện số đơn. */}
               <View style={[styles.callChip, { borderColor: theme.border_color_base }]}>
-                <Txt style={styles.callNumber}>{String(e.callNumber).padStart(3, '0')}</Txt>
+                <Txt style={[styles.callLabel, { color: theme.color_text_caption }]}>
+                  {e.tableNumber != null ? t('baristaQueue.tableLabel') : t('baristaQueue.orderLabel')}
+                </Txt>
+                <Txt style={styles.callNumber}>
+                  {e.tableNumber != null ? String(e.tableNumber) : String(e.callNumber).padStart(3, '0')}
+                </Txt>
               </View>
               <View style={styles.cupInfo}>
                 {e.line.qty > 1 ? <Txt style={styles.cupText}>×{e.line.qty}</Txt> : null}
@@ -259,7 +268,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  callNumber: { fontFamily: fontFamily.black, fontSize: 16, lineHeight: 22 },
+  callLabel: { fontSize: 10, lineHeight: 12, textTransform: 'uppercase' },
+  callNumber: { fontFamily: fontFamily.black, fontSize: 16, lineHeight: 20 },
   cupInfo: { flex: 1, gap: 2 },
   cupText: { fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 20 },
   cupDefault: { fontFamily: fontFamily.regular, opacity: 0.55 },

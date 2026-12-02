@@ -58,11 +58,24 @@ export type DisplaySnapshot = {
 const REJECTED_RETRY_MS = 3_000;
 const MAX_REJECTED_RETRIES = 5;
 
+/** Sự kiện `operations.updated` server phát tới room chi nhánh/chuỗi (menu đổi, đơn mới, ...). */
+export type OperationsEvent = {
+  type: string;
+  branchId?: string;
+  chainId?: string;
+  occurredAt: string;
+  data?: unknown;
+};
+/** `reconnected`: vừa nối lại sau khi mất kết nối — có thể đã lỡ sự kiện, nên tải lại dữ liệu. */
+type OperationsListener = (event: OperationsEvent | { type: 'reconnected' }) => void;
+
 let socket: Socket | null = null;
 let rejectedRetries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let everConnected = false;
 /** Bản mới nhất của từng quầy — gửi lại mỗi lần (nối lại) kết nối, không gửi dồn bản cũ. */
 const latest = new Map<string, DisplaySnapshot>();
+const listeners = new Set<OperationsListener>();
 
 const send = (active: Socket, stationId: string, snapshot: DisplaySnapshot) =>
   active.emit('display:update', { stationId, snapshot });
@@ -87,6 +100,11 @@ function connection() {
   active.on('connect', () => {
     rejectedRetries = 0;
     for (const [stationId, snapshot] of latest) send(active, stationId, snapshot);
+    if (everConnected) for (const listener of listeners) listener({ type: 'reconnected' });
+    everConnected = true;
+  });
+  active.on('operations.updated', (event: OperationsEvent) => {
+    for (const listener of listeners) listener(event);
   });
   active.on('disconnect', (reason) => {
     // gateway chủ động ngắt khi token không hợp lệ; socket.io không tự nối lại trường hợp này
@@ -170,10 +188,23 @@ export async function updateCustomerDisplay(stationId: string, snapshot: Display
   if (active.connected) send(active, stationId, snapshot);
 }
 
+/**
+ * Nghe sự kiện realtime của chi nhánh (dùng chung socket với màn hình khách).
+ * Trả về hàm huỷ đăng ký.
+ */
+export function subscribeOperations(listener: OperationsListener) {
+  listeners.add(listener);
+  connection();
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 /** Gọi khi đăng xuất — phiên sau dùng token của tài khoản mới. */
 export function disconnectCustomerDisplay() {
   clearTimeout(retryTimer);
   rejectedRetries = 0;
+  everConnected = false;
   latest.clear();
   socket?.removeAllListeners();
   socket?.disconnect();
