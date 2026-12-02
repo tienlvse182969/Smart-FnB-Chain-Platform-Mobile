@@ -10,6 +10,7 @@ import { initials, type AvatarAnchor } from '@/src/components/staff-avatar';
 import { Btn } from '@/src/components/ui/button';
 import { Icon, IconButton } from '@/src/components/ui/icon';
 import { Segmented } from '@/src/components/ui/segmented';
+import { toast } from '@/src/components/ui/toast';
 import { Txt } from '@/src/components/ui/txt';
 import { staffByRole } from '@/src/data/mock';
 import { useStore } from '@/src/data/store';
@@ -225,9 +226,11 @@ function AccountBody({ role, children, settings }: AccountProps) {
               if (loggingOut) return;
               setLoggingOut(true);
               try {
-                await logout();
+                const { displayDisconnected } = await logout();
                 checkOut();
                 router.replace('/login');
+                // toast antd nằm ở gốc app (BrandingProvider) nên vẫn hiện sau khi về màn đăng nhập
+                if (displayDisconnected) toast.info(t('customerDisplay.disconnectedOnLogout'), 3, undefined, false);
               } finally {
                 setLoggingOut(false);
               }

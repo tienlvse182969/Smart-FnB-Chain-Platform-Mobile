@@ -294,6 +294,7 @@
     "replaceNote": "Pairing a new device removes the current one from this counter. Full revocation is done by the manager.",
     "pairedAt": "paired {{time}}",
     "disconnectedHint": "QR payments will show on this device so you can turn it to the customer.",
+    "disconnectedOnLogout": "The system disconnected the customer display",
     "simulateDisconnect": "Simulate: customer display offline",
     "simulateDisconnectHint": "Demo only — to try the QR flow while the customer display is offline (BR-47).",
     "status": {
