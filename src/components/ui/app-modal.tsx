@@ -55,7 +55,9 @@ export function AppModal({
   title,
   icon,
   titleLeading,
+  subtitle,
   onClose,
+  onExited,
   children,
   actions,
   maxWidth = 460,
@@ -65,7 +67,15 @@ export function AppModal({
   icon?: IconName;
   /** Nội dung nằm bên trái tiêu đề (vd. ảnh món); có thì tiêu đề căn trái và bỏ `icon`. */
   titleLeading?: ReactNode;
+  /** Dòng phụ dưới tiêu đề (vd. mô tả món); chỉ hiện khi có `titleLeading`. */
+  subtitle?: string;
   onClose: () => void;
+  /**
+   * Gọi khi hiệu ứng đóng chạy xong và modal đã gỡ khỏi cây. Muốn mở modal khác ngay sau modal này thì
+   * mở ở đây (đừng đoán bằng setTimeout): modal mới chụp màn hình làm nền kính lúc mở, chụp khi modal cũ
+   * còn đang gỡ dễ lỗi/quá giờ → modal mới mất blur, nhìn xuyên ra sau.
+   */
+  onExited?: () => void;
   children: ReactNode;
   actions?: ModalAction[];
   maxWidth?: number;
@@ -86,6 +96,8 @@ export function AppModal({
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
 
   // Mở: chụp màn hình phía sau TRƯỚC khi dialog xuất hiện (nếu không ảnh chụp sẽ dính chính dialog).
   // Mở lại khi đang chạy hiệu ứng đóng thì giữ ảnh cũ.
@@ -109,7 +121,10 @@ export function AppModal({
       return;
     }
     progress.value = withTiming(0, { duration: EXIT_MS, easing: Easing.in(Easing.quad) });
-    const timer = setTimeout(() => setMounted(false), EXIT_MS);
+    const timer = setTimeout(() => {
+      setMounted(false);
+      onExitedRef.current?.();
+    }, EXIT_MS);
     return () => clearTimeout(timer);
   }, [visible, mounted, progress]);
 
@@ -159,9 +174,16 @@ export function AppModal({
                 // vd. ảnh món bên trái, tên bên phải (căn trái thay vì căn giữa)
                 <View style={styles.titleRow}>
                   {titleLeading}
-                  <Txt variant="h2" style={styles.titleBeside}>
-                    {title}
-                  </Txt>
+                  <View style={styles.titleText}>
+                    <Txt variant="h2" style={styles.titleBeside}>
+                      {title}
+                    </Txt>
+                    {subtitle ? (
+                      <Txt variant="caption" muted numberOfLines={3}>
+                        {subtitle}
+                      </Txt>
+                    ) : null}
+                  </View>
                 </View>
               ) : (
                 <>
@@ -215,7 +237,8 @@ const styles = StyleSheet.create({
   title: { marginBottom: 12, textAlign: 'center', fontFamily: fontFamily.semibold },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
   // tiêu đề cạnh ảnh (tên món / combo): to hơn h2 để nổi hơn tên thành phần bên dưới
-  titleBeside: { flex: 1, fontFamily: fontFamily.bold, fontSize: 24, lineHeight: 30 },
+  titleText: { flex: 1, gap: 2 },
+  titleBeside: { fontFamily: fontFamily.bold, fontSize: 24, lineHeight: 30 },
   content: { flexShrink: 1, gap: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
 });

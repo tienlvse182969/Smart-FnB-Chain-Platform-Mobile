@@ -33,7 +33,9 @@ export function Btn({
 }) {
   const theme = useAppTheme();
   const solid = variant === 'primary';
-  const fg = solid ? theme.brand_on_primary : theme.color_text_base;
+  // Chữ/icon tự vẽ (không qua antd) nên phải tự làm mờ khi bị khoá — nếu không nút viền chỉ nhạt viền,
+  // chữ vẫn đậm, trông như bấm được. Nút primary bị khoá đã có nền xám của antd, giữ chữ như cũ.
+  const fg = solid ? theme.brand_on_primary : disabled ? theme.color_text_disabled : theme.color_text_base;
   const raw: 'smallRaw' | 'largeRaw' = size === 'sm' ? 'smallRaw' : 'largeRaw';
 
   // antd `Button` (qua `WithTheme`) cache style theo theme lúc mount đầu tiên: mount trước khi nhận diện chuỗi

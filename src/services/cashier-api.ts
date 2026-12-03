@@ -57,6 +57,7 @@ type ApiBranchMenuItem = {
     price: string;
     imageUrl: string | null;
     allowBatching?: boolean;
+    description?: string | null;
     isActive: boolean;
     isAvailable: boolean;
     createdAt?: string;
@@ -223,6 +224,7 @@ async function loadMenu(path: '/cashier/context' | '/barista/context'): Promise<
     return {
       id: menuItem.id,
       name: menuItem.name,
+      description: menuItem.description?.trim() || undefined,
       categoryId: menuItem.category.id,
       price: Number(menuItem.price),
       available: effectiveAvailable,

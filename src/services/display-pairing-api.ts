@@ -65,6 +65,19 @@ export async function getCustomerDisplay(stationId: string): Promise<CustomerDis
   return display ? { deviceId: display.id, pairedAt: display.pairedAt } : null;
 }
 
+/**
+ * Ngắt màn hình khách đang ghép với quầy (thu ngân đăng xuất): server thu hồi token thiết bị và báo
+ * màn hình qua socket để nó hiện thông báo rồi quay về màn hình ghép. Chưa ghép thì không làm gì.
+ * Trả về `true` khi thật sự có màn hình bị ngắt.
+ */
+export async function disconnectStationDisplay(stationId: string): Promise<boolean> {
+  if (USE_MOCK) return mockDisplays.delete(stationId);
+  const { data } = await apiClient.delete<{ revoked?: number }>(`/stations/${stationId}/customer-display`, {
+    timeout: 5_000,
+  });
+  return (data?.revoked ?? 0) > 0;
+}
+
 // ---- mock: mô phỏng đúng luật của server để dựng giao diện trước ----
 // 000000 = sai mã, 111111 = mã đã hết hạn; mã khác = ghép thành công.
 const mockDisplays = new Map<string, CustomerDisplay>();

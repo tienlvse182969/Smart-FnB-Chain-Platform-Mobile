@@ -110,7 +110,7 @@
     "demoNote": "Bản mô phỏng: chưa kết nối máy chủ, dữ liệu chỉ nằm trên thiết bị này."
   },
   "pos": {
-    "cartTitle": "Đơn đang tạo",
+    "cartTitle": "Giỏ hàng",
     "cartCount": "{{count}} món",
     "editLine": "Sửa món",
     "totalLabel": "Tổng cộng",
@@ -119,9 +119,13 @@
     "emptyCart": "Chọn món ở bên trái để thêm vào đơn.",
     "emptyMenu": "Danh mục này chưa có món nào.",
     "checkoutBtn": "Thanh toán",
-    "clearCartTitle": "Xoá đơn đang tạo?",
-    "clearCartMessage": "Toàn bộ {{count}} món trong đơn sẽ bị xoá. Bạn có chắc muốn xoá không?",
-    "clearCartConfirm": "Xoá đơn",
+    "processing": "Đang xử lý…",
+    "viewCart": "Xem giỏ hàng",
+    "addMore": "Thêm món",
+    "displayDisconnected": "Màn hình khách mất kết nối",
+    "clearCartTitle": "Xoá giỏ hàng?",
+    "clearCartMessage": "Toàn bộ {{count}} món trong giỏ hàng sẽ bị xoá. Bạn có chắc muốn xoá không?",
+    "clearCartConfirm": "Xoá giỏ hàng",
     "errors": {
       "unavailable": "Có món hoặc topping vừa hết: {{names}}. Vui lòng bỏ khỏi đơn rồi thử lại."
     },
@@ -130,8 +134,7 @@
     "newItem": "Mới",
     "noResultsTitle": "Không tìm thấy món",
     "noResultsHint": "Thử từ khoá khác hoặc chọn \"Tất cả\".",
-    "comboTab": "Combo",
-    "comboMore": "+{{count}} món khác"
+    "comboTab": "Combo"
   },
   "itemOptionsDialog": {
     "qtyLabel": "Số lượng",
@@ -294,6 +297,7 @@
     "replaceNote": "Ghép máy mới thì máy đang ghép tự bị gỡ khỏi quầy. Thu hồi hẳn do Quản lý thực hiện.",
     "pairedAt": "ghép lúc {{time}}",
     "disconnectedHint": "Khi thu QR, mã sẽ hiện ngay trên máy này để xoay cho khách quét.",
+    "disconnectedOnLogout": "Hệ thống đã ngắt kết nối màn hình phía khách",
     "simulateDisconnect": "Giả lập: màn hình khách mất kết nối",
     "simulateDisconnectHint": "Bản mô phỏng — dùng để thử luồng thu QR khi màn hình khách mất kết nối (BR-47).",
     "status": {
