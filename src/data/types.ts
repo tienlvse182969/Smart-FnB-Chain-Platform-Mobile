@@ -89,6 +89,8 @@ export type MenuCombo = {
 export type MenuItem = {
   id: string;
   name: string;
+  /** mô tả món do Owner nhập; hiện dưới tên món trong hộp chọn tuỳ chọn */
+  description?: string;
   categoryId: string;
   price: number;
   /** Topping bán kèm món (rỗng nếu món không có topping). */

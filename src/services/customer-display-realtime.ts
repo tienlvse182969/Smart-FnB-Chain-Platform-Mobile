@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 
-import { extraLabel, sizeOf } from '@/src/data/order-utils';
+import { extraLabel, optionLabel, sizeFirst, sizeOf } from '@/src/data/order-utils';
 import type { CartLine } from '@/src/data/store';
 import { SIZE_GROUP_ID, type OrderOption, type SelectedExtra } from '@/src/data/types';
 import { API_ORIGIN } from '@/src/lib/api-client';
@@ -9,8 +9,11 @@ import { getTokens } from '@/src/services/token-storage';
 
 export type DisplayState = 'IDLE' | 'CART' | 'PAYMENT_PENDING' | 'PAYMENT_QR' | 'PAID';
 
-/** Tuỳ chọn (trừ size); `isDefault` để màn hình khách chỉ in đậm cái khác mặc định. */
-export type DisplayDetailOption = { label: string; isDefault: boolean };
+/**
+ * Tuỳ chọn (trừ size); `group` = tên nhóm để hiện "Đường: Ít đường";
+ * `isDefault` để màn hình khách chỉ in đậm cái khác mặc định.
+ */
+export type DisplayDetailOption = { group?: string; label: string; isDefault: boolean };
 /** Topping của một ly/phần, `quantity` tính theo ly. */
 export type DisplayDetailTopping = { name: string; quantity: number };
 
@@ -18,6 +21,10 @@ export type DisplayComboComponentDetail = {
   name: string;
   quantity: number;
   size?: string;
+  /** tên nhóm size, vd. "Kích cỡ" → hiện "Kích cỡ M" */
+  sizeGroup?: string;
+  /** ảnh món, đường dẫn tương đối `/uploads/...` — màn hình khách tự ghép với máy chủ của nó */
+  image?: string;
   options: DisplayDetailOption[];
   toppings: DisplayDetailTopping[];
 };
@@ -28,6 +35,7 @@ export type DisplayComboComponentDetail = {
  */
 export type DisplayItemDetail = {
   size?: string;
+  sizeGroup?: string;
   options: DisplayDetailOption[];
   toppings: DisplayDetailTopping[];
   /** có khi dòng là combo */
@@ -45,6 +53,8 @@ export type DisplaySnapshot = {
     options: string[];
     detail?: DisplayItemDetail;
     note?: string;
+    /** ảnh món / combo, đường dẫn tương đối `/uploads/...` */
+    image?: string;
   }[];
   totalAmount: number;
   orderCode?: string;
@@ -130,12 +140,29 @@ function connection() {
 const detailOptions = (options: OrderOption[]): DisplayDetailOption[] =>
   options
     .filter((o) => o.groupId !== SIZE_GROUP_ID)
-    .map((o) => ({ label: o.label, isDefault: o.isDefault }));
+    .map((o) => ({ ...(o.groupLabel ? { group: o.groupLabel } : {}), label: o.label, isDefault: o.isDefault }));
 
 const detailToppings = (extras: SelectedExtra[] = []): DisplayDetailTopping[] =>
   extras.map((e) => ({ name: e.label, quantity: e.qty }));
 
-function detailOf(line: CartLine): DisplayItemDetail {
+const detailSize = (options: OrderOption[]) => {
+  const size = sizeOf(options);
+  return { size: size?.label, ...(size?.groupLabel ? { sizeGroup: size.groupLabel } : {}) };
+};
+
+/** Tra ảnh theo id món / id combo (URL tuyệt đối của POS); không có thì bỏ trống. */
+export type ImageLookup = (id: string) => string | undefined;
+
+/**
+ * Ảnh món gửi sang màn hình khách dạng tương đối `/uploads/...`: POS và màn hình khách có thể gọi
+ * máy chủ bằng địa chỉ khác nhau (IP LAN / tên miền), màn hình khách tự ghép với địa chỉ của nó.
+ */
+const relativeImage = (url: string | undefined) => {
+  if (!url) return undefined;
+  return url.startsWith(API_ORIGIN) ? url.slice(API_ORIGIN.length) || undefined : url;
+};
+
+function detailOf(line: CartLine, imageOf: ImageLookup): DisplayItemDetail {
   if (line.combo) {
     return {
       options: [],
@@ -143,20 +170,21 @@ function detailOf(line: CartLine): DisplayItemDetail {
       components: line.combo.components.map((c) => ({
         name: c.itemName,
         quantity: c.quantity,
-        size: sizeOf(c.options)?.label,
+        ...detailSize(c.options),
+        ...(relativeImage(imageOf(c.menuItemId)) ? { image: relativeImage(imageOf(c.menuItemId)) } : {}),
         options: detailOptions(c.options),
         toppings: detailToppings(c.extras),
       })),
     };
   }
   return {
-    size: sizeOf(line.options)?.label,
+    ...detailSize(line.options),
     options: detailOptions(line.options),
     toppings: detailToppings(line.extras),
   };
 }
 
-export function snapshotFromCart(cart: CartLine[]): DisplaySnapshot {
+export function snapshotFromCart(cart: CartLine[], imageOf: ImageLookup = () => undefined): DisplaySnapshot {
   return {
     state: cart.length ? 'CART' : 'IDLE',
     items: cart.map((line) => ({
@@ -169,13 +197,14 @@ export function snapshotFromCart(cart: CartLine[]): DisplaySnapshot {
         ? line.combo.components.map((c) =>
             [
               `${c.quantity > 1 ? `${c.quantity}× ` : ''}${c.itemName}`,
-              ...c.options.map((option) => option.label),
+              ...sizeFirst(c.options).map(optionLabel),
               ...c.extras.map(extraLabel),
             ].join(' · '),
           )
-        : [...line.options.map((option) => option.label), ...(line.extras ?? []).map(extraLabel)],
-      detail: detailOf(line),
+        : [...sizeFirst(line.options).map(optionLabel), ...(line.extras ?? []).map(extraLabel)],
+      detail: detailOf(line, imageOf),
       note: line.note,
+      ...(relativeImage(imageOf(line.menuItemId)) ? { image: relativeImage(imageOf(line.menuItemId)) } : {}),
     })),
     totalAmount: cart.reduce((sum, line) => sum + line.unitPrice * line.qty, 0),
   };

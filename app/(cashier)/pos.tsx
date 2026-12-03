@@ -1,27 +1,24 @@
 import { toast } from '@/src/components/ui/toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/src/components/empty-state';
-import { CustomerDisplayBar } from '@/src/components/pos/customer-display-bar';
+import { CartBar, CartDialog } from '@/src/components/pos/cart-sheet';
 import { ServerCheckoutDialog } from '@/src/components/pos/server-checkout-dialog';
 import { ComboOptionsDialog, type ComboDraft } from '@/src/components/pos/combo-options-dialog';
-import { DialogItemImage, ItemOptionsDialog, type ItemDraft } from '@/src/components/pos/item-options-dialog';
+import { ItemOptionsDialog, type ItemDraft } from '@/src/components/pos/item-options-dialog';
 import { ALL_CATEGORIES, MenuCategoryTabs } from '@/src/components/pos/menu-category-tabs';
 import { MenuItemCard } from '@/src/components/pos/menu-item-card';
 import { useMenuLiveSync } from '@/src/components/pos/use-menu-live-sync';
-import { SplitPanelLayout } from '@/src/components/split-panel-layout';
 import { StaffAvatarButton } from '@/src/components/staff-avatar';
 import { AppModal } from '@/src/components/ui/app-modal';
 import { Btn } from '@/src/components/ui/button';
 import { Field } from '@/src/components/ui/field';
 import { Icon, IconButton } from '@/src/components/ui/icon';
-import { Stepper } from '@/src/components/ui/stepper';
 import { Txt } from '@/src/components/ui/txt';
-import { formatVnd } from '@/src/data/format';
-import { extraLabel, newItemsFirst, normalizeText } from '@/src/data/order-utils';
+import { newItemsFirst, normalizeText } from '@/src/data/order-utils';
 import { useStore, type CartLine } from '@/src/data/store';
 import type { MenuCategory, MenuCombo, MenuItem } from '@/src/data/types';
 import {
@@ -35,7 +32,6 @@ import {
   updateCustomerDisplay,
 } from '@/src/services/customer-display-realtime';
 import { useStation } from '@/src/stations/station-context';
-import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { useAuth } from '@/src/auth/auth-context';
 import {
@@ -60,49 +56,11 @@ const comboCard = (combo: MenuCombo): MenuItem => ({
   batchable: true,
 });
 
-/** Hiện tối đa ngần này thành phần trên thẻ combo, còn lại gộp thành "+N món khác". */
-const COMBO_CARD_MAX_LINES = 4;
-
-/** Các món trong combo, hiện dưới tên trên thẻ: món cố định ghi tên, thành phần được chọn ghi các lựa chọn. */
-function comboCardDetails(combo: MenuCombo, more: (count: number) => string): string[] {
-  const lines = combo.components.map((c) => {
-    const qty = c.quantity > 1 ? `${c.quantity}× ` : '';
-    const names = c.type === 'FIXED' ? c.choices[0]?.name ?? c.name : c.choices.map((x) => x.name).join(' / ');
-    return `• ${qty}${names || c.name}`;
-  });
-  if (lines.length <= COMBO_CARD_MAX_LINES) return lines;
-  const shown = lines.slice(0, COMBO_CARD_MAX_LINES - 1);
-  return [...shown, more(lines.length - shown.length)];
-}
-
 /**
- * Dòng mô tả dưới tên món trong giỏ, mỗi tuỳ chọn một dòng: tuỳ chọn (trừ size), topping,
- * món trong combo (tuỳ chọn của từng món thụt vào bên dưới), ghi chú.
+ * Chạy sau khi khung hình kế tiếp đã vẽ xong — để modal vừa gỡ thật sự biến mất khỏi màn hình trước
+ * khi modal mới chụp màn hình làm nền kính mờ (chụp lúc modal cũ còn đang gỡ → lỗi/quá giờ → mất blur).
  */
-function cartLineDetail(l: CartLine): string[] {
-  const note = l.note ? [`“${l.note}”`] : [];
-  if (l.combo) {
-    return [
-      ...l.combo.components.flatMap((c) => {
-        const size = c.options.find((o) => o.groupId === 'size');
-        const rest = [
-          ...c.options.filter((o) => o.groupId !== 'size').map((o) => o.label),
-          ...c.extras.map(extraLabel),
-        ];
-        return [
-          `• ${c.quantity > 1 ? `${c.quantity}× ` : ''}${c.itemName}${size ? ` (${size.label})` : ''}`,
-          ...rest.map((label) => `    – ${label}`),
-        ];
-      }),
-      ...note,
-    ];
-  }
-  return [
-    ...l.options.filter((o) => o.groupId !== 'size').map((o) => `• ${o.label}`),
-    ...(l.extras ?? []).map((e) => `• ${extraLabel(e)}`),
-    ...note,
-  ];
-}
+const afterPaint = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
 
 /** POS tạo đơn tại quầy (CS-01): chọn món + tuỳ chọn, giỏ ở cột phải, chốt đơn rồi thu tiền. */
 export default function PosScreen() {
@@ -134,6 +92,14 @@ export default function PosScreen() {
   const [checkoutOrder, setCheckoutOrder] = useState<CounterOrder | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  /** Hộp xem giỏ hàng (mở từ thanh giỏ dưới lưới món). */
+  const [cartOpen, setCartOpen] = useState(false);
+  /** Phần đáy lưới món bị thanh giỏ hàng nổi che (chiều cao thanh + khoảng cách đáy). */
+  const [cartBarHeight, setCartBarHeight] = useState(0);
+  /** Đang sửa món mở từ hộp giỏ hàng → đóng dialog tuỳ chọn xong thì mở lại hộp giỏ. */
+  const reopenCart = useRef(false);
+  /** Việc cần làm sau khi hộp giỏ hàng đóng hẳn (mở dialog sửa món / chốt đơn). */
+  const afterCartClosed = useRef<(() => void) | null>(null);
   const [menuLoading, setMenuLoading] = useState(true);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -166,18 +132,6 @@ export default function PosScreen() {
       .catch(() => undefined);
     return () => { active = false; };
   }, [checkoutOrder, selectedStation, user]);
-
-  // giữ nguyên object khi giỏ không đổi — hộp thanh toán dùng nó làm phụ thuộc của effect,
-  // object mới mỗi lần render sẽ gửi lại PAYMENT_PENDING và đè mất QR trên màn hình khách
-  const cartSnapshot = useMemo(() => snapshotFromCart(cart), [cart]);
-
-  useEffect(() => {
-    if (!selectedStation) return;
-    const timer = setTimeout(() => {
-      void updateCustomerDisplay(selectedStation.id, cartSnapshot);
-    }, 120);
-    return () => clearTimeout(timer);
-  }, [cartSnapshot, selectedStation]);
 
   /** Áp thực đơn mới; trả về false nếu y hệt bản đang hiện (khỏi vẽ lại cả lưới). */
   const applyMenu = useCallback(
@@ -235,6 +189,7 @@ export default function PosScreen() {
     enabled: Boolean(selectedStation),
     paused:
       Boolean(picking || pickingCombo || checkoutOrder) ||
+      cartOpen ||
       checkingOut ||
       confirmingClear ||
       menuLoading ||
@@ -242,11 +197,16 @@ export default function PosScreen() {
     sync: syncMenu,
   });
 
-  const columns = menuWidth >= 760 ? 4 : menuWidth >= 520 ? 3 : 2;
+  // lưới món chiếm hết chiều ngang → số món một hàng theo bề rộng lưới
+  // (Xiaomi Pad 8 ngang ≈ 950–1050dp → 5 món; tablet dọc ≈ 700–800dp → 4 món)
+  const columns = menuWidth >= 1280 ? 6 : menuWidth >= 860 ? 5 : menuWidth >= 640 ? 4 : menuWidth >= 460 ? 3 : 2;
   const itemWidth = (menuWidth - GRID_PADDING * 2 - GRID_GAP * (columns - 1)) / columns;
 
   const comboById = useMemo(() => new Map(combos.map((c) => [c.id, c])), [combos]);
-  /** Ảnh cho dòng trong "Đơn đang tạo": `menuItemId` của dòng là id món, hoặc id combo với dòng combo. */
+  /**
+   * Ảnh cho món trong giỏ: `menuItemId` của dòng là id món, hoặc id combo với dòng combo;
+   * món con trong combo tra bằng `menuItemId` của chính nó.
+   */
   const cartImageById = useMemo(
     () =>
       new Map<string, string>([
@@ -255,10 +215,33 @@ export default function PosScreen() {
       ]),
     [menu, combos],
   );
-  const comboDetailsById = useMemo(
-    () => new Map(combos.map((c) => [c.id, comboCardDetails(c, (count) => t('pos.comboMore', { count }))])),
-    [combos, t],
+
+  // Ảnh của riêng các món đang trong giỏ (cả món con của combo), gửi kèm sang màn hình khách. So bằng
+  // chuỗi để menu đồng bộ ngầm mà ảnh các món này không đổi thì không sinh snapshot mới.
+  const cartImageKey = useMemo(() => {
+    const ids = new Set<string>();
+    for (const l of cart) {
+      ids.add(l.menuItemId);
+      for (const c of l.combo?.components ?? []) ids.add(c.menuItemId);
+    }
+    return JSON.stringify([...ids].map((id) => [id, cartImageById.get(id) ?? '']));
+  }, [cart, cartImageById]);
+  const cartImages = useMemo(() => new Map<string, string>(JSON.parse(cartImageKey)), [cartImageKey]);
+
+  // giữ nguyên object khi giỏ không đổi — hộp thanh toán dùng nó làm phụ thuộc của effect,
+  // object mới mỗi lần render sẽ gửi lại PAYMENT_PENDING và đè mất QR trên màn hình khách
+  const cartSnapshot = useMemo(
+    () => snapshotFromCart(cart, (id) => cartImages.get(id) || undefined),
+    [cart, cartImages],
   );
+
+  useEffect(() => {
+    if (!selectedStation) return;
+    const timer = setTimeout(() => {
+      void updateCustomerDisplay(selectedStation.id, cartSnapshot);
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [cartSnapshot, selectedStation]);
   const tabs = useMemo<MenuCategory[]>(
     () =>
       combos.length
@@ -298,15 +281,44 @@ export default function PosScreen() {
     else addCartLine(line);
   };
 
+  /**
+   * Sửa món mở từ hộp giỏ hàng → quay lại hộp giỏ sau khi đóng dialog tuỳ chọn. Dialog tuỳ chọn gỡ
+   * ngay khi `picking` về null (không có hiệu ứng đóng), nên chỉ cần đợi khung hình đó vẽ xong.
+   */
+  const backToCart = () => {
+    if (!reopenCart.current) return;
+    reopenCart.current = false;
+    afterPaint(() => setCartOpen(true));
+  };
+
+  /** Đóng hộp giỏ hàng rồi mới làm `next` — sau khi hiệu ứng đóng chạy xong và hộp đã gỡ khỏi màn hình. */
+  const closeCartThen = (next: () => void) => {
+    afterCartClosed.current = next;
+    setCartOpen(false);
+  };
+
+  const onCartExited = () => {
+    const next = afterCartClosed.current;
+    afterCartClosed.current = null;
+    if (next) afterPaint(next);
+  };
+
   const closeItemDialog = () => {
     setPicking(null);
     setEditingLine(null);
+    backToCart();
   };
 
   const closeComboDialog = () => {
     setPickingCombo(null);
     setEditingLine(null);
+    backToCart();
   };
+
+  // giỏ trống (xoá món cuối / xoá cả đơn / thanh toán xong) → đóng hộp giỏ hàng
+  useEffect(() => {
+    if (!cart.length) setCartOpen(false);
+  }, [cart.length]);
 
   const addFromDraft = (draft: ItemDraft) => {
     if (!picking) return;
@@ -336,25 +348,23 @@ export default function PosScreen() {
     closeComboDialog();
   };
 
-  /** Bấm vào món trong "Đơn đang tạo": mở lại dialog chọn tuỳ chọn với lựa chọn cũ để sửa. */
+  /**
+   * Bấm vào món trong hộp giỏ hàng: đóng hộp giỏ, mở lại dialog chọn tuỳ chọn với lựa chọn cũ để sửa,
+   * sửa xong (hoặc huỷ) thì quay lại hộp giỏ.
+   */
   const editLine = (line: CartLine) => {
-    if (line.combo) {
-      const combo = comboById.get(line.combo.comboId);
-      if (!combo) {
-        toast.fail(t('pos.lineNotOnMenu'), 2, undefined, false);
-        return;
-      }
-      setEditingLine(line);
-      setPickingCombo(combo);
-      return;
-    }
-    const item = menu.find((m) => m.id === line.menuItemId);
-    if (!item) {
+    const combo = line.combo ? comboById.get(line.combo.comboId) : undefined;
+    const item = line.combo ? undefined : menu.find((m) => m.id === line.menuItemId);
+    if (!combo && !item) {
       toast.fail(t('pos.lineNotOnMenu'), 2, undefined, false);
       return;
     }
-    setEditingLine(line);
-    setPicking(item);
+    reopenCart.current = true;
+    closeCartThen(() => {
+      setEditingLine(line);
+      if (combo) setPickingCombo(combo);
+      else if (item) setPicking(item);
+    });
   };
 
   const itemInitial = useMemo(
@@ -377,12 +387,21 @@ export default function PosScreen() {
     [editingLine],
   );
 
+  /** Thanh toán từ hộp giỏ hàng: đóng hộp trước rồi mới chốt đơn (hộp thanh toán mở sau). */
+  const checkoutFromCart = () => closeCartThen(() => void checkout());
+
   const checkout = async () => {
     if (!cart.length || checkingOut) return;
     setCheckingOut(true);
+    // toast đen giữa màn hình trong lúc chốt đơn, tới khi hộp chọn phương thức thanh toán mở
+    const busy = toast.loading(t('pos.processing'));
     try {
-      setCheckoutOrder(await checkoutCart(cart));
+      const order = await checkoutCart(cart);
+      toast.remove(busy);
+      // đợi toast gỡ khỏi màn hình rồi mới mở hộp thanh toán — hộp chụp màn hình làm nền kính lúc mở
+      afterPaint(() => setCheckoutOrder(order));
     } catch (reason) {
+      toast.remove(busy);
       toast.fail(reason instanceof Error ? reason.message : 'Không thể chốt đơn', 3, undefined, false);
       setReloadToken((value) => value + 1);
     } finally {
@@ -390,97 +409,11 @@ export default function PosScreen() {
     }
   };
 
-  const cartPanel = (
-    <>
-      <View style={styles.cartHeader}>
-        <View style={styles.cartHeadText}>
-          <Txt variant="h2" style={styles.cartTitle}>
-            {t('pos.cartTitle')}
-          </Txt>
-          <Txt variant="caption" muted>
-            {t('pos.cartCount', { count: cartCount })}
-          </Txt>
-        </View>
-        {cart.length > 0 ? <IconButton name="remove" size={18} onPress={() => setConfirmingClear(true)} /> : null}
-      </View>
-      <CustomerDisplayBar />
-      <View style={[styles.divider, { backgroundColor: theme.border_color_thin }]} />
-
-      {cart.length === 0 ? (
-        <View style={styles.emptyWrap}>
-          <EmptyState icon="receipt" title={t('pos.emptyCartTitle')} hint={t('pos.emptyCart')} />
-        </View>
-      ) : (
-        <FlatList
-          style={styles.cartList}
-          data={cart}
-          extraData={cartImageById}
-          keyExtractor={(l) => l.key}
-          contentContainerStyle={styles.cartListContent}
-          renderItem={({ item: l }) => {
-            const size = l.options.find((o) => o.groupId === 'size');
-            const detail = cartLineDetail(l).join('\n');
-            return (
-              <View style={[styles.cartLine, { borderBottomColor: theme.border_color_thin }]}>
-                {/* bấm vào tên / tuỳ chọn để sửa lại món; số lượng và xoá vẫn chỉnh nhanh ở hàng dưới */}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${t('pos.editLine')}: ${l.name}`}
-                  onPress={() => editLine(l)}
-                  style={({ pressed }) => [styles.cartLineMain, pressed && styles.cartLinePressed]}>
-                  <DialogItemImage uri={cartImageById.get(l.menuItemId)} size={48} />
-                  <View style={styles.cartLineText}>
-                    <View style={styles.cartLineTitleRow}>
-                      <Txt variant="bodyStrong" numberOfLines={2} style={styles.cartLineName}>
-                        {l.name}
-                        {size ? ` (${size.label})` : ''}
-                      </Txt>
-                      <Txt variant="bodyStrong">{formatVnd(l.unitPrice * l.qty)}</Txt>
-                    </View>
-                    {detail ? (
-                      <Txt variant="caption" muted>
-                        {detail}
-                      </Txt>
-                    ) : null}
-                  </View>
-                </Pressable>
-                <View style={styles.cartLineFoot}>
-                  <Stepper value={l.qty} size="sm" onChange={(q) => setCartQty(l.key, q)} />
-                  <View style={styles.cartLineActions}>
-                    <IconButton name="edit" size={15} onPress={() => editLine(l)} />
-                    <IconButton name="remove" size={15} onPress={() => removeCartLine(l.key)} />
-                  </View>
-                </View>
-              </View>
-            );
-          }}
-        />
-      )}
-
-      <View style={[styles.divider, { backgroundColor: theme.border_color_thin }]} />
-      <View style={styles.cartFooter}>
-        <View style={styles.summaryRow}>
-          <Txt variant="title" muted>
-            {t('pos.totalLabel')}
-          </Txt>
-          <Txt style={styles.summaryTotal}>{formatVnd(total)}</Txt>
-        </View>
-        <Btn
-          label={t('pos.checkoutBtn')}
-          icon="payment"
-          block
-          disabled={cart.length === 0}
-          loading={checkingOut}
-          onPress={() => void checkout()}
-        />
-      </View>
-    </>
-  );
-
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'right', 'bottom']}>
-      <SplitPanelLayout onMainWidth={setMenuWidth} panel={cartPanel}>
-        <View style={styles.menuSide} onTouchStart={noteMenuTouch}>
+      {/* lưới món chiếm hết chiều ngang; giỏ hàng thu gọn thành thanh dưới cùng + hộp xem giỏ */}
+      <View style={styles.menuSide} onTouchStart={noteMenuTouch}>
+        <View style={styles.menuSide} onLayout={(e) => setMenuWidth(e.nativeEvent.layout.width)}>
           <View style={styles.searchWrap}>
             {/* màn hình dọc: POS không có tiêu đề nên avatar nằm bên trái ô tìm món */}
             <StaffAvatarButton />
@@ -520,7 +453,8 @@ export default function PosScreen() {
             // cuộn quán tính còn chạy sau khi nhấc tay → tính là đang thao tác
             onMomentumScrollEnd={noteMenuTouch}
             columnWrapperStyle={styles.row}
-            contentContainerStyle={styles.grid}
+            // chừa chỗ dưới cùng cho thanh giỏ hàng nổi, món cuối không bị che
+            contentContainerStyle={[styles.grid, { paddingBottom: GRID_PADDING + cartBarHeight }]}
             keyboardShouldPersistTaps="handled"
             refreshControl={
               <RefreshControl
@@ -542,7 +476,6 @@ export default function PosScreen() {
                 <MenuItemCard
                   item={item}
                   available={comboById.get(item.id)?.available ?? isMenuAvailable(item.id)}
-                  details={comboDetailsById.get(item.id)}
                   qtyInCart={qtyByMenuItem[item.id] ?? 0}
                   onPress={() => {
                     const combo = comboById.get(item.id);
@@ -555,7 +488,29 @@ export default function PosScreen() {
             )}
           />
         </View>
-      </SplitPanelLayout>
+        <CartBar
+          count={cartCount}
+          total={total}
+          onOpen={() => setCartOpen(true)}
+          onHeight={setCartBarHeight}
+        />
+      </View>
+
+      <CartDialog
+        visible={cartOpen}
+        cart={cart}
+        imageById={cartImageById}
+        count={cartCount}
+        total={total}
+        checkingOut={checkingOut}
+        onClose={() => setCartOpen(false)}
+        onExited={onCartExited}
+        onQty={setCartQty}
+        onEdit={editLine}
+        onRemove={removeCartLine}
+        onClear={() => setConfirmingClear(true)}
+        onCheckout={checkoutFromCart}
+      />
 
       <ItemOptionsDialog
         visible={!!picking}
@@ -612,23 +567,5 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   grid: { gap: GRID_GAP, padding: GRID_PADDING },
   row: { gap: GRID_GAP },
-  cartHeader: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 8 },
-  cartHeadText: { flex: 1, gap: 3 },
-  cartTitle: { fontFamily: fontFamily.semibold },
-  divider: { height: StyleSheet.hairlineWidth },
-  emptyWrap: { flex: 1, justifyContent: 'center' },
-  cartList: { flex: 1 },
-  cartListContent: { padding: 14 },
-  cartLine: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 6 },
-  cartLineMain: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  cartLineText: { flex: 1, gap: 6 },
-  cartLinePressed: { opacity: 0.55 },
-  cartLineActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  cartLineTitleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  cartLineName: { flexShrink: 1 },
-  cartLineFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cartFooter: { padding: 14, gap: 10 },
   confirmText: { textAlign: 'center' },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  summaryTotal: { fontFamily: fontFamily.bold, fontSize: 22, lineHeight: 28 },
 });

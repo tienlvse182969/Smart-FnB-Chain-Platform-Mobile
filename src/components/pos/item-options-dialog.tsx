@@ -302,6 +302,7 @@ export function ItemOptionsDialog({
       visible={visible}
       title={item.name}
       titleLeading={<DialogItemImage uri={item.image} />}
+      subtitle={item.description}
       onClose={onDismiss}
       actions={[
         { text: t('common.cancel'), onPress: onDismiss },

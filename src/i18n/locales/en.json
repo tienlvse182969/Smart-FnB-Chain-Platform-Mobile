@@ -110,7 +110,7 @@
     "demoNote": "Demo build: not connected to a server; data only lives on this device."
   },
   "pos": {
-    "cartTitle": "Current order",
+    "cartTitle": "Cart",
     "cartCount": "{{count}} items",
     "editLine": "Edit item",
     "totalLabel": "Total",
@@ -119,9 +119,13 @@
     "emptyCart": "Pick items on the left to add them to the order.",
     "emptyMenu": "This category has no items.",
     "checkoutBtn": "Pay",
-    "clearCartTitle": "Clear current order?",
-    "clearCartMessage": "All {{count}} items in the order will be removed. Are you sure?",
-    "clearCartConfirm": "Clear order",
+    "processing": "Processing…",
+    "viewCart": "View cart",
+    "addMore": "Add more",
+    "displayDisconnected": "Customer display disconnected",
+    "clearCartTitle": "Clear cart?",
+    "clearCartMessage": "All {{count}} items in the cart will be removed. Are you sure?",
+    "clearCartConfirm": "Clear cart",
     "errors": {
       "unavailable": "Some items or toppings just ran out: {{names}}. Remove them from the order and try again."
     },
@@ -130,8 +134,7 @@
     "newItem": "New",
     "noResultsTitle": "No items found",
     "noResultsHint": "Try another keyword or pick \"All\".",
-    "comboTab": "Combos",
-    "comboMore": "+{{count}} more"
+    "comboTab": "Combos"
   },
   "itemOptionsDialog": {
     "qtyLabel": "Quantity",

@@ -69,6 +69,16 @@ export const unitPriceOf = (item: MenuItem, options: OrderOption[], extras: Sele
 
 export const sizeOf = (options: OrderOption[]) => options.find((o) => o.groupId === SIZE_GROUP_ID);
 
+/** Tuỳ chọn kèm tên nhóm, vd. "Size: M", "Đường: Ít đường" — chỉ "M" thì khó hiểu. */
+export const optionLabel = (o: Pick<OrderOption, 'groupLabel' | 'label'>) =>
+  o.groupLabel ? `${o.groupLabel}: ${o.label}` : o.label;
+
+/** Size đứng đầu rồi tới các tuỳ chọn còn lại, giữ thứ tự nhóm trong từng phần. */
+export const sizeFirst = (options: OrderOption[]) => [
+  ...options.filter((o) => o.groupId === SIZE_GROUP_ID),
+  ...options.filter((o) => o.groupId !== SIZE_GROUP_ID),
+];
+
 /** Tuỳ chọn khác mặc định — thứ pha chế cần nhìn thấy nhất. */
 export const customOptions = (options: OrderOption[]) => options.filter((o) => !o.isDefault);
 

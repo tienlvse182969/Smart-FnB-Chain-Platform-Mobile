@@ -169,6 +169,7 @@ export function ComboOptionsDialog({
       visible={visible}
       title={combo.name}
       titleLeading={<DialogItemImage uri={combo.image} />}
+      subtitle={combo.description}
       onClose={onDismiss}
       actions={[
         { text: t('common.cancel'), onPress: onDismiss },
@@ -186,11 +187,6 @@ export function ComboOptionsDialog({
         style={styles.scroll}
         contentContainerStyle={optionStyles.body}
         keyboardShouldPersistTaps="handled">
-        {combo.description ? (
-          <Txt variant="caption" muted>
-            {combo.description}
-          </Txt>
-        ) : null}
         {combo.components.map((c) => {
           const part = parts[c.id];
           const base = part ? menuById.get(part.menuItemId) : undefined;
