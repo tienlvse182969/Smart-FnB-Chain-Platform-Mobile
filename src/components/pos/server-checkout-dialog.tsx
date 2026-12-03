@@ -139,7 +139,7 @@ export function ServerCheckoutDialog({
           setPrintState('unconfigured');
         } else {
           setPrintState('failed');
-          setPrintError(failure instanceof Error ? failure.message : 'Không in được hóa đơn');
+          setPrintError(failure instanceof Error ? failure.message : t('checkout.printFailedFallback'));
         }
       }
     },
@@ -231,26 +231,26 @@ export function ServerCheckoutDialog({
         if (user && selectedStation) {
           await clearPendingPayosCheckout(user.id, selectedStation.branchId);
         }
-        toast.info('Đơn hoặc mã QR đã hết hiệu lực.', 3, undefined, false);
+        toast.info(t('checkout.qrInvalid'), 3, undefined, false);
         onClose(false);
         return;
       }
       if (result.status === 'AMOUNT_MISMATCH' || result.status === 'REQUIRES_ATTENTION') {
-        setRecheckError('Khoản tiền cần Quản lý kiểm tra trước khi chuyển xuống bếp & pha chế.');
+        setRecheckError(t('checkout.needsManager'));
       } else if (result.status === 'EXPIRED' || result.status === 'FAILED') {
-        setRecheckError('Mã QR đã hết hiệu lực. Hãy quay lại và tạo thanh toán mới.');
+        setRecheckError(t('checkout.qrExpiredRecreate'));
       } else {
         setRecheckError(null);
       }
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : 'Chưa kiểm tra được PayOS';
+      const message = reason instanceof Error ? reason.message : t('checkout.recheckFailed');
       setRecheckError(message);
       if (manual) toast.fail(message, 3, undefined, false);
     } finally {
       recheckRunning.current = false;
       setRechecking(false);
     }
-  }, [acceptPaidOrder, onClose, order, paidOrder, qrPayment, selectedStation, user]);
+  }, [acceptPaidOrder, onClose, order, paidOrder, qrPayment, selectedStation, t, user]);
 
   useEffect(() => {
     if (!order || !qrPayment || paidOrder) return;
@@ -264,7 +264,7 @@ export function ServerCheckoutDialog({
             if (user && selectedStation) {
               void clearPendingPayosCheckout(user.id, selectedStation.branchId);
             }
-            toast.info('Mã QR đã hết hạn. Giỏ hàng được giữ lại để bạn chốt lại đơn.', 3, undefined, false);
+            toast.info(t('checkout.qrExpiredKeepCart'), 3, undefined, false);
             if (selectedStation) void updateCustomerDisplay(selectedStation.id, cartSnapshot);
             onClose(false);
           }
@@ -272,7 +272,7 @@ export function ServerCheckoutDialog({
         .catch(() => undefined);
     }, 2_000);
     return () => clearInterval(poll);
-  }, [acceptPaidOrder, cartSnapshot, onClose, order, paidOrder, qrPayment, selectedStation, user]);
+  }, [acceptPaidOrder, cartSnapshot, onClose, order, paidOrder, qrPayment, selectedStation, t, user]);
 
   useEffect(() => {
     if (!order || !qrPayment || paidOrder) return;
@@ -329,7 +329,7 @@ export function ServerCheckoutDialog({
         }
         if (selectedStation) void updateCustomerDisplay(selectedStation.id, cartSnapshot);
       } catch (reason) {
-        toast.fail(reason instanceof Error ? reason.message : 'Không thể hủy đơn', 2, undefined, false);
+        toast.fail(reason instanceof Error ? reason.message : t('checkout.cancelFailed'), 2, undefined, false);
         setBusy(null);
         return;
       }
@@ -355,7 +355,7 @@ export function ServerCheckoutDialog({
         paymentMethod: 'CASH',
       });
     } catch (reason) {
-      toast.fail(reason instanceof Error ? reason.message : 'Không thể ghi nhận thanh toán', 3, undefined, false);
+      toast.fail(reason instanceof Error ? reason.message : t('checkout.cashFailed'), 3, undefined, false);
     } finally {
       setBusy(null);
     }
@@ -389,7 +389,7 @@ export function ServerCheckoutDialog({
         });
       }
     } catch (reason) {
-      toast.fail(reason instanceof Error ? reason.message : 'Không thể tạo mã QR', 3, undefined, false);
+      toast.fail(reason instanceof Error ? reason.message : t('checkout.qrCreateFailed'), 3, undefined, false);
     } finally {
       setBusy(null);
     }
@@ -413,7 +413,7 @@ export function ServerCheckoutDialog({
       // QR có thể vừa được thanh toán: đối chiếu lại với PayOS để không thu tiền hai lần.
       setConfirming(null);
       setBusy(null);
-      toast.fail(reason instanceof Error ? reason.message : 'Không thể hủy mã QR', 3, undefined, false);
+      toast.fail(reason instanceof Error ? reason.message : t('checkout.qrCancelFailed'), 3, undefined, false);
       void checkPayos(true);
       return;
     }
@@ -452,7 +452,7 @@ export function ServerCheckoutDialog({
     />
     <AppModal
       visible
-      title={paidOrder ? 'Thanh toán thành công' : `Thanh toán ${order.orderCode}`}
+      title={paidOrder ? t('checkout.paidTitle') : t('checkout.payTitle', { code: order.orderCode })}
       icon={paidOrder ? 'done' : 'cash'}
       onClose={() => void dismiss()}
       maxWidth={520}
@@ -465,18 +465,18 @@ export function ServerCheckoutDialog({
                     printState === 'printing'
                       ? {
                           // đang in: máy in treo/chậm thì thu ngân thoát ngay, không bắt khách chờ
-                          text: 'Bỏ qua in',
+                          text: t('checkout.skipPrint'),
                           plain: true,
                           onPress: skipPrint,
                         }
                       : {
-                          text: 'In không kèm số bàn',
+                          text: t('checkout.printNoTable'),
                           plain: true,
                           onPress: () => void assignTableAndPrint(true),
                           disabled: assigningTable,
                         },
                     {
-                      text: 'In hoá đơn',
+                      text: t('checkout.printBill'),
                       icon: 'print' as const,
                       primary: true,
                       onPress: () => void assignTableAndPrint(false),
@@ -488,7 +488,7 @@ export function ServerCheckoutDialog({
               // mọi giao dịch đều in hoá đơn (BR-15): "Đơn mới" chỉ xuất hiện sau khi đã bấm in
               ...(showPrintStep
                 ? []
-                : [{ text: 'Đơn mới', onPress: () => void dismiss(), primary: true }]),
+                : [{ text: t('checkout.newOrder'), onPress: () => void dismiss(), primary: true }]),
             ]
           : undefined
       }>
@@ -498,18 +498,18 @@ export function ServerCheckoutDialog({
           style={styles.scroll}
           contentContainerStyle={styles.success}
           keyboardShouldPersistTaps="handled">
-          <Txt variant="body">Đơn đã được chuyển tới pha chế.</Txt>
+          <Txt variant="body">{t('checkout.sentToBar')}</Txt>
           {paidChange > 0 ? (
             <View style={styles.changeBox}>
-              <Txt variant="caption" muted>TIỀN THỪA TRẢ KHÁCH</Txt>
+              <Txt variant="caption" muted>{t('checkout.changeDue')}</Txt>
               <Txt style={styles.changeAmount}>{formatVnd(paidChange)}</Txt>
             </View>
           ) : null}
           {showPrintStep ? (
             <View style={styles.tableStep}>
-              <Txt variant="bodyStrong">Số bàn</Txt>
+              <Txt variant="bodyStrong">{t('checkout.tableLabel')}</Txt>
               <Txt variant="caption" muted>
-                Nhập số bàn của khách để in lên hoá đơn rồi bấm In hoá đơn.
+                {t('checkout.tableHint')}
               </Txt>
               <Field
                 value={tableInput}
@@ -540,39 +540,39 @@ export function ServerCheckoutDialog({
               }
             />
           )}
-          {printState === 'printing' ? <Txt variant="caption" muted>Đang in hoá đơn…</Txt> : null}
-          {printState === 'done' ? <Txt variant="caption" muted>Đã in hoá đơn.</Txt> : null}
-          {printState === 'skipped' ? <Txt variant="caption" muted>Đã bỏ qua in hoá đơn.</Txt> : null}
+          {printState === 'printing' ? <Txt variant="caption" muted>{t('checkout.printing')}</Txt> : null}
+          {printState === 'done' ? <Txt variant="caption" muted>{t('checkout.printDone')}</Txt> : null}
+          {printState === 'skipped' ? <Txt variant="caption" muted>{t('checkout.printSkipped')}</Txt> : null}
           {printState === 'unconfigured' ? (
-            <Txt variant="caption" muted>Chưa chọn máy in. Vào Tài khoản &gt; Máy in hóa đơn để chọn.</Txt>
+            <Txt variant="caption" muted>{t('checkout.printerUnset')}</Txt>
           ) : null}
           {printState === 'failed' ? (
             <>
               <Txt variant="caption" color="#C0392B" style={styles.printError}>
-                {printError} Thanh toán vẫn đã được ghi nhận.
+                {t('checkout.printFailedNote', { error: printError ?? '' }).trim()}
               </Txt>
-              <Btn label="In lại" icon="print" variant="ghost" onPress={() => void printBill(paidOrder.id)} />
+              <Btn label={t('checkout.reprint')} icon="print" variant="ghost" onPress={() => void printBill(paidOrder.id)} />
             </>
           ) : null}
         </ScrollView>
       ) : (
         <View style={styles.body}>
           <View style={styles.totalBox}>
-            <Txt variant="caption" muted>TỔNG THANH TOÁN</Txt>
+            <Txt variant="caption" muted>{t('checkout.totalCaps')}</Txt>
             <Txt style={styles.total}>{formatVnd(total)}</Txt>
           </View>
           <Segmented<PaymentTab>
             value={tab}
             onChange={changeTab}
             options={[
-              { value: 'cash', label: 'Tiền mặt' },
-              { value: 'qr', label: 'Chuyển khoản QR' },
+              { value: 'cash', label: t('checkout.tabCash') },
+              { value: 'qr', label: t('checkout.tabQr') },
             ]}
           />
           {tab === 'cash' ? (
             <>
               <Field
-                label="Tiền khách đưa"
+                label={t('checkout.tendered')}
                 // `tendered` chỉ giữ chữ số; hiển thị có dấu chấm ngăn cách hàng nghìn (45.000).
                 value={tendered ? tenderedAmount.toLocaleString('vi-VN') : ''}
                 onChangeText={(text) => setTendered(text.replace(/[^0-9]/g, ''))}
@@ -585,7 +585,7 @@ export function ServerCheckoutDialog({
                     <Pressable
                       key={value}
                       accessibilityRole="button"
-                      accessibilityLabel={`Nhập ${formatVnd(value)}`}
+                      accessibilityLabel={t('checkout.suggestTender', { amount: formatVnd(value) })}
                       // onPressIn: chọn ngay khi chạm, không đợi nhả tay.
                       onPressIn={() => setTendered(String(value))}
                       style={({ pressed }) => [styles.suggestion, pressed && styles.suggestionPressed]}>
@@ -595,12 +595,12 @@ export function ServerCheckoutDialog({
                 </View>
               ) : null}
               <View style={styles.row}>
-                <Txt muted>Tiền thừa</Txt>
+                <Txt muted>{t('checkout.change')}</Txt>
                 <Txt variant="bodyStrong">{formatVnd(change)}</Txt>
               </View>
-              {tenderedAmount < total ? <Txt color="#C0392B">Số tiền khách đưa chưa đủ.</Txt> : null}
+              {tenderedAmount < total ? <Txt color="#C0392B">{t('checkout.notEnough')}</Txt> : null}
               <Btn
-                label="Xác nhận đã thu tiền"
+                label={t('checkout.confirmCashReceived')}
                 icon="cash"
                 block
                 loading={busy === 'cash'}
@@ -611,15 +611,15 @@ export function ServerCheckoutDialog({
           ) : qrPayment?.qrCode ? (
             <View style={styles.qrArea}>
               <View style={styles.qrFrame}><QRCode value={qrPayment.qrCode} size={210} /></View>
-              <Txt variant="caption" muted>Đang chờ PayOS xác nhận thanh toán…</Txt>
+              <Txt variant="caption" muted>{t('checkout.waitingPayos')}</Txt>
               {lastCheckedAt ? (
                 <Txt variant="caption" muted>
-                  Kiểm tra gần nhất: {lastCheckedAt.toLocaleTimeString('vi-VN')}
+                  {t('checkout.lastChecked', { time: lastCheckedAt.toLocaleTimeString('vi-VN') })}
                 </Txt>
               ) : null}
               {recheckError ? <Txt variant="caption" color="#C0392B">{recheckError}</Txt> : null}
               <Btn
-                label="Kiểm tra lại"
+                label={t('checkout.recheck')}
                 icon="refresh"
                 variant="ghost"
                 loading={rechecking}
@@ -629,7 +629,7 @@ export function ServerCheckoutDialog({
             </View>
           ) : (
             <Btn
-              label="Tạo mã QR"
+              label={t('checkout.startQr')}
               icon="qr"
               block
               loading={busy === 'qr'}
@@ -638,7 +638,7 @@ export function ServerCheckoutDialog({
             />
           )}
           <Btn
-            label="Quay lại sửa đơn"
+            label={t('checkout.backToEdit')}
             variant="plain"
             loading={busy === 'cancel'}
             disabled={submitting}
@@ -649,22 +649,22 @@ export function ServerCheckoutDialog({
     </AppModal>
     <AppModal
       visible={confirming !== null && !paidOrder}
-      title={confirming === 'cash' ? 'Đổi sang tiền mặt?' : 'Hủy đơn để sửa lại?'}
+      title={confirming === 'cash' ? t('checkout.confirmSwitchTitle') : t('checkout.confirmCancelTitle')}
       icon={confirming === 'cash' ? 'cash' : undefined}
       onClose={() => setConfirming(null)}
       maxWidth={420}
       actions={[
-        { text: 'Giữ mã QR', onPress: () => setConfirming(null), disabled: submitting },
+        { text: t('checkout.keepQr'), onPress: () => setConfirming(null), disabled: submitting },
         confirming === 'cash'
           ? {
-              text: 'Hủy QR, thu tiền mặt',
+              text: t('checkout.cancelQrUseCash'),
               onPress: () => void switchToCash(),
               primary: true,
               disabled: submitting,
               loading: busy === 'switch',
             }
           : {
-              text: 'Hủy đơn',
+              text: t('checkout.cancelOrder'),
               onPress: () => void cancelOrderAndClose(),
               primary: true,
               disabled: submitting,
@@ -673,8 +673,8 @@ export function ServerCheckoutDialog({
       ]}>
       <Txt variant="body" style={styles.confirmText}>
         {confirming === 'cash'
-          ? 'Mã QR hiện tại sẽ bị hủy, khách không thể quét để thanh toán nữa. Đơn được giữ lại để thu tiền mặt.'
-          : 'Mã QR đang chờ thanh toán sẽ bị hủy cùng đơn này. Giỏ hàng được giữ lại để bạn sửa.'}
+          ? t('checkout.confirmSwitchBody')
+          : t('checkout.confirmCancelBody')}
       </Txt>
     </AppModal>
     </>

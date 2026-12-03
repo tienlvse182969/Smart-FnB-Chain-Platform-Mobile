@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
+import { NumberBox } from '@/src/components/number-box';
 import { Btn } from '@/src/components/ui/button';
 import { Field } from '@/src/components/ui/field';
 import { Icon } from '@/src/components/ui/icon';
@@ -16,7 +17,6 @@ import {
   parsePagerNumber,
   type PagerUpdate,
 } from '@/src/services/pager-api';
-import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 
 type Busy = 'assign' | 'remove' | 'notify' | null;
@@ -106,13 +106,40 @@ export function PagerPanel({
   // đơn đã đóng và chưa từng gán máy → không có gì để hiện
   if (!editable && current === null) return null;
 
+  const showNumber = current !== null && !editing;
+
   return (
     <View style={[styles.box, { borderColor: theme.border_color_base, backgroundColor: theme.fill_base }]}>
-      <View style={styles.head}>
-        <Icon name="pager" size={18} />
-        <Txt variant="bodyStrong" style={styles.flex}>{t('pager.title')}</Txt>
-        {current !== null && !editing ? <Txt style={styles.number}>#{current}</Txt> : null}
-      </View>
+      {showNumber ? (
+        // số bàn đóng khung, nhãn "BÀN" phía trên số — giống ô số bàn bên hàng đợi pha chế
+        <View style={styles.head}>
+          <NumberBox label={t('baristaQueue.tableLabel')} value={current} />
+          {/* khung đã ghi "BÀN" nên không lặp lại tiêu đề "Số bàn" ở đây */}
+          <View style={styles.flex}>
+            {notifiedAt ? (
+              <Txt variant="caption" muted>{t('pager.notified', { time: clockAt(notifiedAt) })}</Txt>
+            ) : null}
+          </View>
+          {editable ? (
+            <View style={styles.actions}>
+              <Btn
+                label={t('pager.change')}
+                icon="edit"
+                variant="ghost"
+                size="sm"
+                disabled={!!busy}
+                onPress={() => { setInput(String(current)); setEditing(true); setError(null); }}
+              />
+              <Btn label={t('pager.remove')} icon="remove" variant="plain" size="sm" loading={busy === 'remove'} disabled={!!busy} onPress={remove} />
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.head}>
+          <Icon name="pager" size={18} />
+          <Txt variant="bodyStrong" style={styles.flex}>{t('pager.title')}</Txt>
+        </View>
+      )}
 
       {editing ? (
         <>
@@ -142,30 +169,12 @@ export function PagerPanel({
           ) : null}
         </>
       ) : (
-        <>
-          {notifiedAt ? (
-            <Txt variant="caption" muted>{t('pager.notified', { time: clockAt(notifiedAt) })}</Txt>
-          ) : null}
-          {ready && current !== null && !notifiedAt ? (
-            <>
-              <Txt variant="caption" muted>{t('pager.readyHint')}</Txt>
-              <Btn label={t('pager.notifyLong')} icon="bell" block loading={busy === 'notify'} disabled={!!busy} onPress={notify} />
-            </>
-          ) : null}
-          {editable && current !== null ? (
-            <View style={styles.actions}>
-              <Btn
-                label={t('pager.change')}
-                icon="edit"
-                variant="ghost"
-                size="sm"
-                disabled={!!busy}
-                onPress={() => { setInput(String(current)); setEditing(true); setError(null); }}
-              />
-              <Btn label={t('pager.remove')} icon="remove" variant="plain" size="sm" loading={busy === 'remove'} disabled={!!busy} onPress={remove} />
-            </View>
-          ) : null}
-        </>
+        ready && current !== null && !notifiedAt ? (
+          <>
+            <Txt variant="caption" muted>{t('pager.readyHint')}</Txt>
+            <Btn label={t('pager.notifyLong')} icon="bell" block loading={busy === 'notify'} disabled={!!busy} onPress={notify} />
+          </>
+        ) : null
       )}
 
       {error ? <Txt variant="caption" color={theme.brand_error}>{error}</Txt> : null}
@@ -177,7 +186,6 @@ const styles = StyleSheet.create({
   box: { alignSelf: 'stretch', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 12, gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
-  number: { fontFamily: fontFamily.black, fontSize: 24, lineHeight: 30 },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

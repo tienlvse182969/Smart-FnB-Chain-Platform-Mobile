@@ -63,7 +63,9 @@ function Badge({
         },
       ]}>
       <Icon name={visual.icon} size={small ? 11 : 13} color={fg} />
-      <Txt variant={small ? 'tiny' : 'label'} color={fg}>
+      {/* Android + font HarmonyOS đo chữ hụt vài px → chữ cuối (vd. số tiền "69.000₫") rớt xuống dòng 2 bị
+          khung nhãn cắt mất. Giữ 1 dòng và dùng cách ngắt dòng "simple" (đo khớp với lúc vẽ). */}
+      <Txt variant={small ? 'tiny' : 'label'} color={fg} numberOfLines={1} textBreakStrategy="simple">
         {t(visual.labelKey, params)}
       </Txt>
     </View>
