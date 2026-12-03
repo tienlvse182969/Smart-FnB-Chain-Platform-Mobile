@@ -67,8 +67,11 @@ export function AppModal({
   icon?: IconName;
   /** Nội dung nằm bên trái tiêu đề (vd. ảnh món); có thì tiêu đề căn trái và bỏ `icon`. */
   titleLeading?: ReactNode;
-  /** Dòng phụ dưới tiêu đề (vd. mô tả món); chỉ hiện khi có `titleLeading`. */
-  subtitle?: string;
+  /**
+   * Dòng phụ dưới tiêu đề; chỉ hiện khi có `titleLeading`. Chuỗi (vd. mô tả món) hiện chữ nhỏ mờ; truyền
+   * phần tử để tự dựng (vd. badge trạng thái đơn).
+   */
+  subtitle?: ReactNode;
   onClose: () => void;
   /**
    * Gọi khi hiệu ứng đóng chạy xong và modal đã gỡ khỏi cây. Muốn mở modal khác ngay sau modal này thì
@@ -178,11 +181,15 @@ export function AppModal({
                     <Txt variant="h2" style={styles.titleBeside}>
                       {title}
                     </Txt>
-                    {subtitle ? (
-                      <Txt variant="caption" muted numberOfLines={3}>
-                        {subtitle}
-                      </Txt>
-                    ) : null}
+                    {typeof subtitle === 'string' ? (
+                      subtitle ? (
+                        <Txt variant="caption" muted numberOfLines={3}>
+                          {subtitle}
+                        </Txt>
+                      ) : null
+                    ) : (
+                      subtitle
+                    )}
                   </View>
                 </View>
               ) : (

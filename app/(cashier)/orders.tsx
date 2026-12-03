@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/src/components/empty-state';
+import { NumberBox } from '@/src/components/number-box';
 import { OrderDetailDialog } from '@/src/components/pos/order-detail-dialog';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { OrderStatusBadge, RefundBadge } from '@/src/components/status-badge';
@@ -21,7 +22,7 @@ import { Field } from '@/src/components/ui/field';
 import { Icon, IconButton } from '@/src/components/ui/icon';
 import { Segmented } from '@/src/components/ui/segmented';
 import { Txt } from '@/src/components/ui/txt';
-import { clockAt, formatVnd } from '@/src/data/format';
+import { dateTimeAt, formatVnd } from '@/src/data/format';
 import type { HistoryOrder } from '@/src/data/types';
 import { paymentMethodKey } from '@/src/i18n/labels';
 import { listCashRefundApprovals, loadTodayOrders, type RefundApprovalRequest } from '@/src/services/cashier-api';
@@ -278,41 +279,39 @@ export default function OrdersScreen() {
                     opacity: pressed ? 0.7 : 1,
                   },
                 ]}>
-                {/* Ô đầu dòng luôn là số đơn, cùng kiểu chữ "ĐƠN" nhỏ phía trên như màn pha chế;
-                    số bàn (nếu có) nằm ở thẻ nhỏ cạnh trạng thái. */}
-                <View style={[styles.callBox, { borderColor: theme.border_color_base }]}>
-                  <Txt variant="tiny" muted style={styles.callLabel}>
-                    {t('baristaQueue.orderLabel')}
-                  </Txt>
-                  {o.callNumber !== undefined ? (
-                    <Txt style={styles.callNumber}>{String(o.callNumber).padStart(3, '0')}</Txt>
-                  ) : o.status === 'Đã huỷ' ? (
-                    // đơn huỷ trước khi thanh toán không có số: ô đọc thành "ĐƠN / Đã huỷ"
-                    <Txt style={[styles.callCancelled, { color: theme.brand_error }]} numberOfLines={1}>
-                      {t('status.order.cancelled')}
-                    </Txt>
-                  ) : (
-                    <Txt style={styles.callNumber}>—</Txt>
-                  )}
-                </View>
+                {/* Ô đầu dòng luôn là số đơn, cùng kiểu chữ "ĐƠN" nhỏ phía trên như màn pha chế. */}
+                <NumberBox
+                  label={t('baristaQueue.orderLabel')}
+                  value={
+                    o.callNumber !== undefined
+                      ? String(o.callNumber).padStart(3, '0')
+                      : o.status === 'Đã huỷ'
+                        ? t('status.order.cancelled')
+                        : '—'
+                  }
+                  // đơn huỷ trước khi thanh toán không có số: ô đọc thành "ĐƠN / Đã huỷ"
+                  valueStyle={
+                    o.callNumber === undefined && o.status === 'Đã huỷ'
+                      ? [styles.callCancelled, { color: theme.brand_error }]
+                      : undefined
+                  }
+                />
+                {/* số bàn (nếu có) cũng đóng khung cạnh ô số đơn, cùng kiểu với hàng đợi pha chế */}
+                {o.pagerNumber !== undefined ? (
+                  <NumberBox label={t('baristaQueue.tableLabel')} value={o.pagerNumber} />
+                ) : null}
                 <View style={styles.info}>
                   <Txt variant="bodyStrong" numberOfLines={1}>
                     {t('orders.orderCode', { code: o.orderCode })}
                   </Txt>
                   <Txt variant="caption" muted numberOfLines={1}>
-                    {clockAt(o.createdAt)}
+                    {dateTimeAt(o.paidAt ?? o.createdAt)}
                     {o.payment ? ` · ${t(paymentMethodKey[o.payment.method])}` : ''}
                     {` · ${t('pos.cartCount', { count: o.lines.reduce((s, l) => s + l.qty, 0) })}`}
                   </Txt>
                   <View style={styles.badges}>
                     <OrderStatusBadge status={o.status} size="sm" />
                     {o.refundedAmount ? <RefundBadge amount={o.refundedAmount} size="sm" /> : null}
-                    {o.pagerNumber !== undefined ? (
-                      <View style={[styles.pagerTag, { borderColor: theme.border_color_base }]}>
-                        <Icon name="pager" size={11} />
-                        <Txt variant="tiny">{t('pager.short', { number: o.pagerNumber })}</Txt>
-                      </View>
-                    ) : null}
                   </View>
                 </View>
                 <Txt variant="title">{formatVnd(o.total)}</Txt>
@@ -357,26 +356,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 8,
   },
-  callBox: {
-    width: 64,
-    height: 56,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  callLabel: { textTransform: 'uppercase', lineHeight: 14 },
-  callNumber: { fontFamily: fontFamily.black, fontSize: 22, lineHeight: 26 },
   callCancelled: { fontFamily: fontFamily.bold, fontSize: 13, lineHeight: 26 },
   info: { flex: 1, gap: 3 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  pagerTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
 });

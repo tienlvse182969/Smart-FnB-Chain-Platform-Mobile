@@ -3,101 +3,19 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
-import { DialogItemImage } from '@/src/components/pos/item-options-dialog';
+import { cartLineView, LINE_TEXT_INSET, OrderLineView } from '@/src/components/pos/order-line-view';
 import { AppModal } from '@/src/components/ui/app-modal';
 import { Btn } from '@/src/components/ui/button';
 import { Icon, IconButton } from '@/src/components/ui/icon';
 import { Stepper } from '@/src/components/ui/stepper';
 import { Txt } from '@/src/components/ui/txt';
 import { formatVnd } from '@/src/data/format';
-import { extraLabel, optionLabel, sizeOf } from '@/src/data/order-utils';
-import type { CartComboComponent, CartLine } from '@/src/data/store';
-import { SIZE_GROUP_ID, type OrderOption, type SelectedExtra } from '@/src/data/types';
+import type { CartLine } from '@/src/data/store';
 import { useCustomerDisplay } from '@/src/stations/customer-display-context';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 
 const DANGER = '#C0392B';
-
-/**
- * Tuỳ chọn (kèm tên nhóm, trừ size) rồi topping, mỗi cái một dòng gạch đầu dòng: "Đường: Ít", "Thêm Pudding".
- * Size (nhóm có mã SIZE) hiện thành khung cạnh tên món — giống màn hình khách.
- */
-const optionLines = (options: OrderOption[], extras: SelectedExtra[] = []) => [
-  ...options.filter((o) => o.groupId !== SIZE_GROUP_ID).map(optionLabel),
-  ...extras.map(extraLabel),
-];
-
-/** Danh sách tuỳ chọn, mỗi dòng một gạch đầu dòng. */
-function OptionBullets({ lines }: { lines: string[] }) {
-  if (!lines.length) return null;
-  return (
-    <View>
-      {lines.map((line, i) => (
-        <View key={`${i}:${line}`} style={styles.bulletRow}>
-          <Txt variant="caption" muted>
-            •
-          </Txt>
-          <Txt variant="caption" muted style={styles.bulletText}>
-            {line}
-          </Txt>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** Món con trong combo đã gộp: cùng món + cùng tuỳ chọn + cùng topping thì hiện một dòng "2× …". */
-type ComboPart = {
-  key: string;
-  menuItemId: string;
-  name: string;
-  quantity: number;
-  size?: string;
-  details: string[];
-};
-
-/** Chữ trong khung size, kèm tên nhóm: "Kích cỡ M" (giống màn hình khách). */
-const sizeBadgeText = (options: OrderOption[]) => {
-  const size = sizeOf(options);
-  if (!size) return undefined;
-  return size.groupLabel ? `${size.groupLabel} ${size.label}` : size.label;
-};
-
-/** Khung size cạnh tên món, vd. [Kích cỡ M] — chỉ có khi món thuộc nhóm tuỳ chọn mã SIZE. */
-function SizeBadge({ label, small }: { label: string; small?: boolean }) {
-  const theme = useAppTheme();
-  return (
-    <View style={[styles.sizeBadge, small && styles.sizeBadgeSmall, { borderColor: theme.border_color_base }]}>
-      <Txt variant={small ? 'label' : 'bodyStrong'} style={styles.strong}>
-        {label}
-      </Txt>
-    </View>
-  );
-}
-
-function mergeComboParts(components: CartComboComponent[]): ComboPart[] {
-  const parts = new Map<string, ComboPart>();
-  for (const c of components) {
-    const key = [
-      c.menuItemId,
-      c.options.map((o) => o.choiceId).sort().join(','),
-      c.extras.map((e) => `${e.extraId}x${e.qty}`).sort().join(','),
-    ].join('|');
-    const found = parts.get(key);
-    if (found) found.quantity += c.quantity;
-    else
-      parts.set(key, {
-        key,
-        menuItemId: c.menuItemId,
-        name: c.itemName,
-        quantity: c.quantity,
-        size: sizeBadgeText(c.options),
-        details: optionLines(c.options, c.extras),
-      });
-  }
-  return [...parts.values()];
-}
 
 /** Khoảng cách từ thanh giỏ nổi tới các cạnh của lưới món. */
 export const CART_BAR_INSET = 12;
@@ -249,66 +167,21 @@ export function CartDialog({
       ]}>
       <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
         {cart.map((l) => (
-          <View key={l.key} style={[styles.line, { borderBottomColor: theme.border_color_thin }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${t('pos.editLine')}: ${l.name}`}
-              onPress={() => onEdit(l)}
-              style={({ pressed }) => [styles.lineMain, pressed && styles.pressed]}>
-              <DialogItemImage uri={imageById.get(l.menuItemId)} size={56} />
-              <View style={styles.lineText}>
-                <View style={styles.titleRow}>
-                  <View style={styles.nameRow}>
-                    <Txt variant="title" numberOfLines={2} style={[styles.lineName, styles.strong]}>
-                      {l.name}
-                    </Txt>
-                    {!l.combo && sizeBadgeText(l.options) ? <SizeBadge label={sizeBadgeText(l.options)!} /> : null}
-                  </View>
-                  <Txt variant="title" style={styles.strong}>
-                    {formatVnd(l.unitPrice * l.qty)}
-                  </Txt>
+          <OrderLineView
+            key={l.key}
+            line={cartLineView(l, (id) => imageById.get(id))}
+            onPress={() => onEdit(l)}
+            accessibilityLabel={`${t('pos.editLine')}: ${l.name}`}
+            footer={
+              <View style={styles.lineFoot}>
+                <Stepper value={l.qty} size="sm" onChange={(q) => onQty(l.key, q)} />
+                <View style={styles.lineActions}>
+                  <IconButton name="edit" size={16} onPress={() => onEdit(l)} />
+                  <IconButton name="remove" size={16} onPress={() => onRemove(l.key)} />
                 </View>
-                {l.combo ? (
-                  <View style={[styles.parts, { borderLeftColor: theme.border_color_base }]}>
-                    {mergeComboParts(l.combo.components).map((p) => (
-                      <View key={p.key} style={styles.part}>
-                        <DialogItemImage uri={imageById.get(p.menuItemId)} size={40} />
-                        <View style={styles.partText}>
-                          <View style={styles.nameRow}>
-                            <Txt variant="bodyStrong" numberOfLines={1} style={styles.lineName}>
-                              {p.quantity > 1 ? `${p.quantity}× ` : ''}
-                              {p.name}
-                            </Txt>
-                            {p.size ? <SizeBadge label={p.size} small /> : null}
-                          </View>
-                          <OptionBullets lines={p.details} />
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <OptionBullets lines={optionLines(l.options, l.extras)} />
-                )}
-                {l.note ? (
-                  <Txt variant="caption" muted style={styles.note}>
-                    “{l.note}”
-                  </Txt>
-                ) : null}
-                {l.qty > 1 ? (
-                  <Txt variant="caption" muted>
-                    {l.qty} × {formatVnd(l.unitPrice)}
-                  </Txt>
-                ) : null}
               </View>
-            </Pressable>
-            <View style={styles.lineFoot}>
-              <Stepper value={l.qty} size="sm" onChange={(q) => onQty(l.key, q)} />
-              <View style={styles.lineActions}>
-                <IconButton name="edit" size={16} onPress={() => onEdit(l)} />
-                <IconButton name="remove" size={16} onPress={() => onRemove(l.key)} />
-              </View>
-            </View>
-          </View>
+            }
+          />
         ))}
       </ScrollView>
       <View style={[styles.totalRow, { borderTopColor: theme.border_color_base }]}>
@@ -366,24 +239,7 @@ const styles = StyleSheet.create({
   // co lại khi giỏ dài để tổng tiền và các nút luôn nằm trong khung
   list: { flexGrow: 0, flexShrink: 1 },
   listContent: { paddingBottom: 4 },
-  line: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
-  lineMain: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  lineText: { flex: 1, gap: 4 },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  lineName: { flexShrink: 1 },
-  nameRow: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sizeBadge: { borderWidth: 1.5, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 1 },
-  sizeBadgeSmall: { borderWidth: 1, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 0 },
-  strong: { fontFamily: fontFamily.bold },
-  note: { fontStyle: 'italic' },
-  // vạch dọc bên trái gom các món con của combo — giống màn hình khách
-  parts: { gap: 8, marginTop: 4, paddingLeft: 12, borderLeftWidth: 2 },
-  // nhiều dòng tuỳ chọn → món con cao hơn ảnh, neo ảnh lên đầu
-  part: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  partText: { flex: 1, gap: 1 },
-  bulletRow: { flexDirection: 'row', gap: 6 },
-  bulletText: { flex: 1 },
-  lineFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 68 },
+  lineFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: LINE_TEXT_INSET },
   lineActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   totalRow: {
     flexDirection: 'row',

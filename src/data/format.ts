@@ -21,6 +21,13 @@ export function clockAt(iso: string): string {
   return new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Ngày + giờ, vd. "03/12/2026 10:32" — dùng khi cần biết đơn thuộc ngày nào (lịch sử đơn nhiều ngày). */
+export function dateTimeAt(iso: string): string {
+  const locale = i18n.language === 'en' ? 'en-US' : 'vi-VN';
+  const date = new Date(iso).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return `${date} ${clockAt(iso)}`;
+}
+
 /** Thời gian đã trôi qua từ `iso`; mặc định tính theo giờ server (xem server-clock), không theo đồng hồ máy. */
 export function durationSince(iso: string, now: number = serverNow()): string {
   const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));

@@ -279,13 +279,23 @@ async function loadMenu(path: '/cashier/context' | '/barista/context'): Promise<
       })),
     } satisfies MenuItem;
   });
+  const combos = (data.combos ?? []).map(mapCombo);
+  menuImageCache.clear();
+  for (const item of [...menu, ...combos]) if (item.image) menuImageCache.set(item.id, item.image);
   return {
     branch: data.branch,
     categories: [...categoryMap.values()],
     menu,
-    combos: (data.combos ?? []).map(mapCombo),
+    combos,
   };
 }
+
+/**
+ * Ảnh món / combo theo id, ghi lại mỗi lần tải menu POS. Lịch sử đơn không kèm ảnh nên chi tiết đơn tra ở đây
+ * (POS luôn tải menu khi thu ngân vào ca, kể cả đồng bộ ngầm).
+ */
+const menuImageCache = new Map<string, string>();
+export const cachedMenuImage = (id: string) => menuImageCache.get(id);
 
 export const loadCashierMenu = () => loadMenu('/cashier/context');
 export const loadBaristaMenu = () => loadMenu('/barista/context');
@@ -401,6 +411,8 @@ type ApiHistoryOrder = {
     totalPrice?: string;
     /** Khác null khi là món con của combo. */
     parentId?: string | null;
+    /** Khác null khi là dòng combo (dòng gốc). */
+    comboId?: string | null;
     status: string;
     cancellationReason?: string | null;
     selectedOptions: unknown;
@@ -559,6 +571,7 @@ function mapHistoryOrder(order: ApiHistoryOrder): HistoryOrder {
         note: item.specialInstructions ?? undefined,
         status: mapHistoryLineStatus(item.status),
         parentId: item.parentId ?? undefined,
+        comboId: item.comboId ?? undefined,
         lineTotal: lineTotalOf(item),
         cancelledReason: item.cancellationReason ?? undefined,
       };

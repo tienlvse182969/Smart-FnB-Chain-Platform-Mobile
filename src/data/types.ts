@@ -160,6 +160,8 @@ export type OrderLine = {
   status: LineStatus;
   /** Dòng con của combo; chỉ hoàn tiền được cả combo (dòng gốc), không hoàn lẻ món con. */
   parentId?: string;
+  /** Combo của dòng gốc (dòng combo không có `menuItemId`) — để tra ảnh combo. */
+  comboId?: string;
   /** Thành tiền của dòng do backend chốt (đã trừ giảm giá), dùng để tính tiền hoàn. */
   lineTotal?: number;
   /** Lý do huỷ dòng (vd. khi thu ngân hoàn tiền món này). */
