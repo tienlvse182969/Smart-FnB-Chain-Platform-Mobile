@@ -125,6 +125,9 @@
     "comboTab": "Combo",
     "comboMore": "+{{count}} món khác"
   },
+  "comboOptionsDialog": {
+    "fixed": "Cố định trong combo: {{value}}"
+  },
   "itemOptionsDialog": {
     "qtyLabel": "Số lượng",
     "noteLabel": "Ghi chú cho bếp & pha chế",

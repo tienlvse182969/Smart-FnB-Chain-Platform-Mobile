@@ -12,10 +12,11 @@ import {
 } from '@/src/data/order-utils';
 import { useStore, type CartComboComponent } from '@/src/data/store';
 import {
-  SIZE_GROUP_ID,
   type MenuCombo,
   type MenuComboComponent,
   type MenuItem,
+  type MenuOptionGroup,
+  type OrderOption,
 } from '@/src/data/types';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { AppModal } from '../ui/app-modal';
@@ -46,9 +47,30 @@ type ComponentState = {
   extras: ExtraSelection;
 };
 
-/** Combo cố định size: bỏ nhóm Size khỏi món để không bắt chọn và không tính giá size (backend tự gán). */
+const ruleFor = (group: MenuOptionGroup, component: MenuComboComponent) => {
+  const code = (group.code ?? group.id).toUpperCase();
+  return component.optionRules.find((r) => r.groupCode.toUpperCase() === code);
+};
+
+/** Nhóm có quy tắc (cố định / không áp dụng) không hiện để chọn; nhóm còn lại khách tự chọn như món lẻ. */
 const itemForComponent = (item: MenuItem, component: MenuComboComponent): MenuItem =>
-  component.fixedSizeCode ? { ...item, options: item.options.filter((g) => g.id !== SIZE_GROUP_ID) } : item;
+  component.optionRules.length ? { ...item, options: item.options.filter((g) => !ruleFor(g, component)) } : item;
+
+/** Lựa chọn cố định của combo: hiện trên dòng giỏ hàng, giá 0 vì đã gồm trong giá combo. Backend tự gán và kiểm lại. */
+function fixedOptions(item: MenuItem, component: MenuComboComponent): OrderOption[] {
+  return item.options.flatMap((g) => {
+    const rule = ruleFor(g, component);
+    if (rule?.mode !== 'FIXED') return [];
+    const choice = g.choices.find((c) => (c.code ?? c.label) === rule.optionCode);
+    return choice
+      ? [{ groupId: g.id, groupLabel: g.label, choiceId: choice.id, label: choice.label, priceDelta: 0, isDefault: true }]
+      : [];
+  });
+}
+
+/** Mô tả quy tắc cố định để thu ngân thấy, vd. "Size: L". */
+const fixedLabel = (item: MenuItem, component: MenuComboComponent) =>
+  fixedOptions(item, component).map((o) => `${o.groupLabel}: ${o.label}`).join(' · ');
 
 function initialChoice(component: MenuComboComponent) {
   return (
@@ -118,7 +140,7 @@ export function ComboOptionsDialog({
         continue;
       }
       const item = itemForComponent(base, c);
-      const options = optionsFromSelection(item, part.options);
+      const options = [...fixedOptions(base, c), ...optionsFromSelection(item, part.options)];
       const extras = extrasFromSelection(item, part.extras);
       if (selectionErrors(item, part.options, isOptionAvailable).length || extrasInvalid(item, part.extras)) ok = false;
       const deltas = options.reduce((s, o) => s + o.priceDelta, 0) + extrasTotal(extras);
@@ -192,6 +214,11 @@ export function ComboOptionsDialog({
               ) : (
                 <Txt variant="body">{c.choices[0]?.name}</Txt>
               )}
+              {base && fixedLabel(base, c) ? (
+                <Txt variant="caption" muted>
+                  {t('comboOptionsDialog.fixed', { value: fixedLabel(base, c) })}
+                </Txt>
+              ) : null}
               {item && part ? (
                 <>
                   <OptionGroupsPicker

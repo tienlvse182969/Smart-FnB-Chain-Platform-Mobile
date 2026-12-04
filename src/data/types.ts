@@ -18,6 +18,8 @@ export const SIZE_GROUP_ID = 'size';
 
 export type MenuOptionChoice = {
   id: string;
+  /** Mã lựa chọn trong nhóm — quy tắc combo cố định theo mã này. */
+  code?: string;
   label: string;
   /** giá cộng thêm, ≥ 0 (mục 12.2) */
   priceDelta: number;
@@ -32,6 +34,8 @@ export type MenuOptionChoice = {
 /** BR-14: bắt buộc hay không, số chọn tối thiểu, số chọn tối đa. */
 export type MenuOptionGroup = {
   id: string;
+  /** Mã nhóm (vd. SIZE, DUONG) — combo khớp quy tắc theo mã này. */
+  code?: string;
   label: string;
   required: boolean;
   min: number;
@@ -65,14 +69,20 @@ export type MenuComboChoice = {
   available: boolean;
 };
 
+export type ComboOptionRule =
+  | { groupCode: string; mode: 'FIXED'; optionCode: string }
+  | { groupCode: string; mode: 'BLOCKED' };
+
 export type MenuComboComponent = {
   id: string;
   name: string;
   type: 'FIXED' | 'CHOICE';
   /** số ly/phần của thành phần trong một combo */
   quantity: number;
-  /** combo cố định size (vd. luôn size M): ẩn nhóm Size khi chọn món */
+  /** Bản cũ: combo cố định size. Dùng `optionRules`. */
   fixedSizeCode: string | null;
+  /** Quy tắc theo nhóm tuỳ chọn: cố định (gồm trong giá combo) hoặc không áp dụng; nhóm không có quy tắc = khách tự chọn. */
+  optionRules: ComboOptionRule[];
   choices: MenuComboChoice[];
 };
 

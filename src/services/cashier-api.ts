@@ -11,11 +11,13 @@ import type {
   OrderRefundRef,
   OrderStatus,
   SelectedExtra,
+  ComboOptionRule,
 } from '@/src/data/types';
 import { mapOptions } from './barista-api';
 
 type ApiOption = {
   id: string;
+  code?: string;
   name: string;
   priceDelta: string;
   isDefault?: boolean;
@@ -87,6 +89,7 @@ type ApiBranchCombo = {
       type: 'FIXED' | 'CHOICE';
       quantity: number;
       fixedSizeCode: string | null;
+      optionRules?: { groupCode: string; mode: string; optionCode?: string | null }[];
       choices: {
         menuItemId: string;
         itemName: string;
@@ -104,6 +107,19 @@ type CashierContextResponse = {
   combos?: ApiBranchCombo[];
 };
 
+/** Backend cũ chỉ trả `fixedSizeCode`: coi là cố định nhóm SIZE. */
+function mapOptionRules(c: ApiBranchCombo['combo']['components'][number]): ComboOptionRule[] {
+  if (Array.isArray(c.optionRules))
+    return c.optionRules.flatMap((r): ComboOptionRule[] =>
+      r.mode === 'FIXED' && r.optionCode
+        ? [{ groupCode: r.groupCode, mode: 'FIXED', optionCode: r.optionCode }]
+        : r.mode === 'BLOCKED'
+          ? [{ groupCode: r.groupCode, mode: 'BLOCKED' }]
+          : [],
+    );
+  return c.fixedSizeCode ? [{ groupCode: 'SIZE', mode: 'FIXED', optionCode: c.fixedSizeCode }] : [];
+}
+
 function mapCombo({ combo, effectiveAvailable }: ApiBranchCombo): MenuCombo {
   return {
     id: combo.id,
@@ -118,6 +134,7 @@ function mapCombo({ combo, effectiveAvailable }: ApiBranchCombo): MenuCombo {
       type: c.type,
       quantity: c.quantity,
       fixedSizeCode: c.fixedSizeCode,
+      optionRules: mapOptionRules(c),
       choices: c.choices.map((x) => ({
         menuItemId: x.menuItemId,
         name: x.itemName,
@@ -255,12 +272,14 @@ async function loadMenu(path: '/cashier/context' | '/barista/context'): Promise<
       options: menuItem.optionGroups.map(({ group }) => ({
         // UI uses the literal `size` to highlight Size; API still receives the option UUID.
         id: group.code.toLowerCase() === 'size' ? 'size' : group.id,
+        code: group.code,
         label: group.name,
         required: group.isRequired,
         min: group.minSelections,
         max: group.maxSelections,
         choices: group.options.map((option) => ({
           id: option.id,
+          code: option.code,
           label: option.name,
           priceDelta: Number(option.priceDelta),
           isDefault: option.isDefault ?? false,
