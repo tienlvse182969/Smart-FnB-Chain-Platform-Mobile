@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { formatVnd } from '@/src/data/format';
 import {
@@ -30,11 +30,13 @@ import {
   extraSelectionFrom,
   extrasFromSelection,
   extrasInvalid,
+  OptionColumns,
   OptionGroupsPicker,
   OptionRow,
   optionStyles,
   selectionFromOptions,
   type ExtraSelection,
+  WIDE_MIN_WINDOW,
 } from './item-options-dialog';
 
 export type ComboDraft = {
@@ -84,6 +86,8 @@ export function ComboOptionsDialog({
   const theme = useAppTheme();
   const { state, isOptionAvailable } = useStore();
   const menuById = useMemo(() => new Map(state.menu.map((m) => [m.id, m])), [state.menu]);
+  // màn rộng (tablet ngang): dialog rộng hơn, mỗi thành phần chia 2 cột như dialog chọn món
+  const wide = useWindowDimensions().width >= WIDE_MIN_WINDOW;
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
   const [parts, setParts] = useState<Record<string, ComponentState>>({});
@@ -171,6 +175,7 @@ export function ComboOptionsDialog({
       titleLeading={<DialogItemImage uri={combo.image} />}
       subtitle={combo.description}
       onClose={onDismiss}
+      maxWidth={wide ? 860 : 460}
       actions={[
         { text: t('common.cancel'), onPress: onDismiss },
         {
@@ -192,39 +197,48 @@ export function ComboOptionsDialog({
           const base = part ? menuById.get(part.menuItemId) : undefined;
           const item = base ? itemForComponent(base, c) : undefined;
           const qtySuffix = c.quantity > 1 ? ` ×${c.quantity}` : '';
+          const choiceList =
+            c.type === 'CHOICE' ? (
+              <View style={optionStyles.group}>
+                {c.choices.map((x) => (
+                  <OptionRow
+                    key={x.menuItemId}
+                    label={x.surcharge ? `${x.name}  (+${formatVnd(x.surcharge)})` : x.name}
+                    checked={part?.menuItemId === x.menuItemId}
+                    multiple={false}
+                    disabled={!x.available || !menuById.has(x.menuItemId)}
+                    soldOutLabel={t('itemOptionsDialog.soldOut')}
+                    onPress={() => setParts((prev) => ({ ...prev, [c.id]: stateFor(c, x.menuItemId) }))}
+                  />
+                ))}
+              </View>
+            ) : null;
           return (
             <View key={c.id} style={[styles.component, { borderColor: theme.border_color_thin }]}>
               {/* ảnh của món đang chọn cho thành phần này (đổi theo lựa chọn); chưa có ảnh thì khung rỗng */}
               <DialogItemImage uri={base?.image} size={56} />
               <View style={styles.componentBody}>
-                {c.type === 'CHOICE' ? (
-                  <>
-                    <Txt variant="h2" style={styles.componentName}>
-                      {c.name}
-                      {qtySuffix}
-                    </Txt>
-                    <View style={optionStyles.group}>
-                      {c.choices.map((x) => (
-                        <OptionRow
-                          key={x.menuItemId}
-                          label={x.surcharge ? `${x.name}  (+${formatVnd(x.surcharge)})` : x.name}
-                          checked={part?.menuItemId === x.menuItemId}
-                          multiple={false}
-                          disabled={!x.available || !menuById.has(x.menuItemId)}
-                          soldOutLabel={t('itemOptionsDialog.soldOut')}
-                          onPress={() => setParts((prev) => ({ ...prev, [c.id]: stateFor(c, x.menuItemId) }))}
-                        />
-                      ))}
-                    </View>
-                  </>
+                {/* thành phần được chọn món: tên thành phần; món cố định: tên món (tên thành phần thường trùng
+                    tên món → không lặp 2 dòng) */}
+                <Txt variant="h2" style={styles.componentName}>
+                  {c.type === 'CHOICE' ? c.name : (c.choices[0]?.name ?? c.name)}
+                  {qtySuffix}
+                </Txt>
+                {wide && item && part ? (
+                  // màn rộng: danh sách món đứng đầu cột trái, các nhóm tuỳ chọn + topping chia vào 2 cột
+                  <OptionColumns
+                    item={item}
+                    selected={part.options}
+                    onChange={(options) => update(c.id, { options })}
+                    isOptionAvailable={isOptionAvailable}
+                    extraSel={part.extras}
+                    onExtrasChange={(extras) => update(c.id, { extras })}
+                    leading={choiceList ? { key: 'choices', weight: c.choices.length, node: choiceList } : undefined}
+                  />
                 ) : (
-                  // món cố định: một dòng tên món (tên thành phần thường trùng tên món → không lặp 2 dòng)
-                  <Txt variant="h2" style={styles.componentName}>
-                    {c.choices[0]?.name ?? c.name}
-                    {qtySuffix}
-                  </Txt>
+                  choiceList
                 )}
-                {item && part ? (
+                {!wide && item && part ? (
                   <>
                     <OptionGroupsPicker
                       item={item}

@@ -182,6 +182,7 @@ export function OrderLineView({
   line: LineView;
   onPress?: () => void;
   accessibilityLabel?: string;
+  /** phần dưới dòng món (vd. bộ tăng giảm trong giỏ, nhãn đã hoàn tiền) — không bị làm mờ theo dòng đã huỷ */
   footer?: ReactNode;
   /** dòng cuối danh sách: bỏ đường kẻ dưới */
   last?: boolean;
@@ -245,18 +246,17 @@ export function OrderLineView({
         styles.line,
         { borderBottomColor: theme.border_color_thin },
         last && styles.lineLast,
-        line.cancelled && styles.cancelled,
       ]}>
       {onPress ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={accessibilityLabel}
           onPress={onPress}
-          style={({ pressed }) => [styles.lineMain, pressed && styles.pressed]}>
+          style={({ pressed }) => [styles.lineMain, line.cancelled && styles.cancelled, pressed && styles.pressed]}>
           {main}
         </Pressable>
       ) : (
-        <View style={styles.lineMain}>{main}</View>
+        <View style={[styles.lineMain, line.cancelled && styles.cancelled]}>{main}</View>
       )}
       {footer}
     </View>

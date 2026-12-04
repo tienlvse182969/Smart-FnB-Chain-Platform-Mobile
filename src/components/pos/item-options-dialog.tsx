@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { formatVnd } from '@/src/data/format';
 import {
@@ -12,6 +12,7 @@ import {
 } from '@/src/data/order-utils';
 import { useStore } from '@/src/data/store';
 import { SIZE_GROUP_ID, type MenuItem, type OrderOption, type SelectedExtra } from '@/src/data/types';
+import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { AppModal } from '../ui/app-modal';
 import { Field } from '../ui/field';
@@ -27,6 +28,9 @@ export type ItemDraft = {
   extras: SelectedExtra[];
   unitPrice: number;
 };
+
+/** Màn từ bề rộng này trở lên (tablet ngang) thì dialog chọn món rộng hơn và chia 2 cột tuỳ chọn. */
+export const WIDE_MIN_WINDOW = 820;
 
 /** extraId → số phần đã chọn cho một ly */
 export type ExtraSelection = Record<string, number>;
@@ -156,44 +160,164 @@ export function OptionGroupsPicker({
   /** combo cố định size thì không cho đổi size */
   hideSize?: boolean;
 }) {
-  const { t } = useTranslation();
-
-  const toggle = (groupId: string, choiceId: string, max: number) => {
-    const cur = selected[groupId] ?? [];
-    if (max === 1) return onChange({ ...selected, [groupId]: [choiceId] });
-    if (cur.includes(choiceId)) return onChange({ ...selected, [groupId]: cur.filter((c) => c !== choiceId) });
-    if (cur.length >= max) return;
-    onChange({ ...selected, [groupId]: [...cur, choiceId] });
-  };
-
   return (
     <>
       {item.options
         .filter((g) => !(hideSize && g.id === SIZE_GROUP_ID))
         .map((g) => (
-          <View key={g.id} style={styles.group}>
-            <Txt variant="label" muted style={styles.groupLabel}>
-              {g.label}
-              {g.required
-                ? ` · ${t('itemOptionsDialog.required')}`
-                : g.max > 1
-                  ? ` · ${t('itemOptionsDialog.maxHint', { max: g.max })}`
-                  : ''}
-            </Txt>
-            {g.choices.map((c) => (
-              <OptionRow
-                key={c.id}
-                label={c.priceDelta ? `${c.label}  (+${formatVnd(c.priceDelta)})` : c.label}
-                checked={(selected[g.id] ?? []).includes(c.id)}
-                multiple={g.max > 1}
-                disabled={!isOptionAvailable(c.id)}
-                soldOutLabel={t('itemOptionsDialog.soldOut')}
-                onPress={() => toggle(g.id, c.id, g.max)}
-              />
-            ))}
-          </View>
+          <OptionGroupView
+            key={g.id}
+            group={g}
+            selected={selected}
+            onChange={onChange}
+            isOptionAvailable={isOptionAvailable}
+          />
         ))}
     </>
+  );
+}
+
+type OptionGroup = MenuItem['options'][number];
+
+/** Tên nhóm tuỳ chọn ("Kích cỡ", "Mức đường", "Topping") to và đậm; quy tắc chọn ("Bắt buộc"…) chữ nhỏ mờ bên cạnh. */
+function GroupTitle({ name, hint }: { name: string; hint?: string }) {
+  return (
+    <View style={styles.groupLabel}>
+      <Txt variant="title" style={styles.groupName}>
+        {name}
+      </Txt>
+      {hint ? (
+        <Txt variant="caption" muted>
+          · {hint}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
+/** Một khối trong bố cục 2 cột; `weight` ≈ số dòng, dùng để chia hai cột cao gần bằng nhau. */
+export type OptionCell = { key: string; weight: number; node: ReactNode };
+
+/** Một nhóm tuỳ chọn: tiêu đề (kèm "bắt buộc" / "tối đa N") và các lựa chọn; chọn một hay nhiều theo `max`. */
+function OptionGroupView({
+  group: g,
+  selected,
+  onChange,
+  isOptionAvailable,
+}: {
+  group: OptionGroup;
+  selected: OptionSelection;
+  onChange: (next: OptionSelection) => void;
+  isOptionAvailable: (choiceId: string) => boolean;
+}) {
+  const { t } = useTranslation();
+
+  const toggle = (choiceId: string) => {
+    const cur = selected[g.id] ?? [];
+    if (g.max === 1) return onChange({ ...selected, [g.id]: [choiceId] });
+    if (cur.includes(choiceId)) return onChange({ ...selected, [g.id]: cur.filter((c) => c !== choiceId) });
+    if (cur.length >= g.max) return;
+    onChange({ ...selected, [g.id]: [...cur, choiceId] });
+  };
+
+  return (
+    <View style={styles.group}>
+      <GroupTitle
+        name={g.label}
+        hint={
+          g.required
+            ? t('itemOptionsDialog.required')
+            : g.max > 1
+              ? t('itemOptionsDialog.maxHint', { max: g.max })
+              : undefined
+        }
+      />
+      {g.choices.map((c) => (
+        <OptionRow
+          key={c.id}
+          label={c.priceDelta ? `${c.label}  (+${formatVnd(c.priceDelta)})` : c.label}
+          checked={(selected[g.id] ?? []).includes(c.id)}
+          multiple={g.max > 1}
+          disabled={!isOptionAvailable(c.id)}
+          soldOutLabel={t('itemOptionsDialog.soldOut')}
+          onPress={() => toggle(c.id)}
+        />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Các nhóm tuỳ chọn + topping xếp thành 2 cột cho thoáng (dialog chọn món trên màn rộng). Mỗi nhóm giữ nguyên
+ * khối, chia vào cột đang thấp hơn theo thứ tự trên menu (size thường ở đầu cột trái) — hai cột cao gần bằng nhau,
+ * không để lại khoảng trống như lưới hàng ngang. Combo truyền thêm `leading` (danh sách món để chọn cho thành phần)
+ * để nó đứng đầu cột trái. Chỉ có một khối thì xếp 1 cột cho khỏi trống nửa phải.
+ */
+export function OptionColumns({
+  item,
+  selected,
+  onChange,
+  isOptionAvailable,
+  extraSel,
+  onExtrasChange,
+  leading,
+}: {
+  item: MenuItem;
+  selected: OptionSelection;
+  onChange: (next: OptionSelection) => void;
+  isOptionAvailable: (choiceId: string) => boolean;
+  extraSel: ExtraSelection;
+  onExtrasChange: (next: ExtraSelection) => void;
+  leading?: OptionCell;
+}) {
+  // ước lượng chiều cao theo số dòng: tiêu đề nhóm ~1 dòng, mỗi lựa chọn 1 dòng, dòng topping có bộ tăng giảm cao hơn
+  const cells: OptionCell[] = item.options.map((g) => ({
+    key: g.id,
+    weight: 1 + g.choices.length,
+    node: (
+      <OptionGroupView group={g} selected={selected} onChange={onChange} isOptionAvailable={isOptionAvailable} />
+    ),
+  }));
+  const extras = item.extras ?? [];
+  if (extras.length && (item.maxExtras ?? 0) > 0) {
+    cells.push({
+      key: 'extras',
+      weight: 1 + extras.length * 1.2,
+      node: <ExtrasPicker item={item} selected={extraSel} onChange={onExtrasChange} />,
+    });
+  }
+
+  if (leading) cells.unshift(leading);
+  if (cells.length < 2) {
+    return (
+      <View style={styles.column}>
+        {cells.map((cell) => (
+          <View key={cell.key}>{cell.node}</View>
+        ))}
+      </View>
+    );
+  }
+
+  const columns: { weight: number; cells: OptionCell[] }[] = [
+    { weight: 0, cells: [] },
+    { weight: 0, cells: [] },
+  ];
+  for (const cell of cells) {
+    const target = columns[0].weight <= columns[1].weight ? columns[0] : columns[1];
+    target.cells.push(cell);
+    target.weight += cell.weight;
+  }
+
+  return (
+    <View style={styles.columns}>
+      {columns.map((col, i) => (
+        <View key={i} style={styles.column}>
+          {col.cells.map((cell) => (
+            <View key={cell.key}>{cell.node}</View>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -215,9 +339,7 @@ export function ExtrasPicker({
 
   return (
     <View style={styles.group}>
-      <Txt variant="label" muted style={styles.groupLabel}>
-        {t('itemOptionsDialog.toppingTitle', { max: maxExtras })}
-      </Txt>
+      <GroupTitle name={t('itemOptionsDialog.toppingName')} hint={t('itemOptionsDialog.toppingHint', { max: maxExtras })} />
       {extras.map((e) => {
         const value = selected[e.id] ?? 0;
         const room = maxExtras - total + value;
@@ -266,6 +388,7 @@ export function ItemOptionsDialog({
 }) {
   const { t } = useTranslation();
   const { isOptionAvailable } = useStore();
+  const { width: windowWidth } = useWindowDimensions();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
   const [selected, setSelected] = useState<OptionSelection>({});
@@ -297,6 +420,11 @@ export function ItemOptionsDialog({
 
   if (!item) return null;
 
+  // màn rộng: dialog rộng hơn, các nhóm tuỳ chọn chia 2 cột (chỉ 1 nhóm thì vẫn 1 cột cho khỏi trống nửa phải)
+  const windowWide = windowWidth >= WIDE_MIN_WINDOW;
+  const groupCount = item.options.length + ((item.extras ?? []).length && (item.maxExtras ?? 0) > 0 ? 1 : 0);
+  const wide = windowWide && groupCount >= 2;
+
   return (
     <AppModal
       visible={visible}
@@ -304,6 +432,7 @@ export function ItemOptionsDialog({
       titleLeading={<DialogItemImage uri={item.image} />}
       subtitle={item.description}
       onClose={onDismiss}
+      maxWidth={windowWide ? 760 : 460}
       actions={[
         { text: t('common.cancel'), onPress: onDismiss },
         {
@@ -317,16 +446,29 @@ export function ItemOptionsDialog({
       ]}>
       <ScrollView
         ref={scrollRef}
-        style={styles.scroll}
+        style={wide ? styles.scrollWide : styles.scroll}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled">
-        <OptionGroupsPicker
-          item={item}
-          selected={selected}
-          onChange={setSelected}
-          isOptionAvailable={isOptionAvailable}
-        />
-        <ExtrasPicker item={item} selected={extraSel} onChange={setExtraSel} />
+        {wide ? (
+          <OptionColumns
+            item={item}
+            selected={selected}
+            onChange={setSelected}
+            isOptionAvailable={isOptionAvailable}
+            extraSel={extraSel}
+            onExtrasChange={setExtraSel}
+          />
+        ) : (
+          <>
+            <OptionGroupsPicker
+              item={item}
+              selected={selected}
+              onChange={setSelected}
+              isOptionAvailable={isOptionAvailable}
+            />
+            <ExtrasPicker item={item} selected={extraSel} onChange={setExtraSel} />
+          </>
+        )}
 
         <View style={styles.qtyRow}>
           <Txt variant="bodyStrong">{t('itemOptionsDialog.qtyLabel')}</Txt>
@@ -350,7 +492,8 @@ export const optionStyles = StyleSheet.create({
   scroll: { maxHeight: 420 },
   body: { gap: 8, paddingBottom: 4 },
   group: { gap: 2 },
-  groupLabel: { marginTop: 6, marginBottom: 2 },
+  groupLabel: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 6, marginTop: 8, marginBottom: 2 },
+  groupName: { fontFamily: fontFamily.bold },
   qtyRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -362,6 +505,10 @@ export const optionStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   ...optionStyles,
   itemImageEmpty: { alignItems: 'center', justifyContent: 'center' },
+  // 2 cột cao hơn 1 cột nhiều nên cho vùng cuộn cao hơn chút
+  scrollWide: { maxHeight: 480 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 32 },
+  column: { flex: 1, gap: 8 },
   optRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7 },
   extraRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
   optLabel: { flex: 1 },

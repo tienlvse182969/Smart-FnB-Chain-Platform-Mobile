@@ -145,7 +145,8 @@
     "required": "Bắt buộc",
     "maxHint": "Chọn tối đa {{max}}",
     "soldOut": "Hết",
-    "toppingTitle": "Topping · tối đa {{max}} phần"
+    "toppingName": "Topping",
+    "toppingHint": "Tối đa {{max}} phần"
   },
   "checkout": {
     "title": "Thanh toán · Đơn #{{code}}",
