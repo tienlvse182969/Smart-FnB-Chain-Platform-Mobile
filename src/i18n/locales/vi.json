@@ -224,6 +224,7 @@
     "searchEmptyHintToday": "Thử từ khoá khác, hoặc chuyển sang 30 ngày gần đây.",
     "searchEmptyHint": "Thử từ khoá khác hoặc bộ lọc khác.",
     "orderCode": "Đơn #{{code}}",
+    "noteLine": "Ghi chú: {{note}}",
     "detailTitle": "Đơn #{{code}}",
     "cashier": "Thu ngân",
     "paidTime": "Thanh toán lúc {{time}}",
@@ -248,7 +249,13 @@
       "failed": "Chưa tạo được PDF",
       "disabled": "Máy chủ chưa bật tính năng lưu PDF.",
       "localStorageHint": "Máy chủ đang lưu PDF cục bộ nên chưa mở được trên app. Cần cấu hình kho S3/R2.",
-      "loadError": "Không thể tải phiếu PDF"
+      "loadError": "Không thể tải phiếu PDF",
+      "viewInvoice": "Xem hoá đơn",
+      "invoiceTitle": "Hoá đơn · Đơn #{{code}}",
+      "print": "In hoá đơn",
+      "loading": "Đang tải hoá đơn…",
+      "openExternal": "Mở PDF",
+      "needsUpdate": "Bản app này chưa xem PDF ngay trong app được, hãy cập nhật app hoặc mở bằng trình duyệt."
     },
     "printHistory": {
       "title": "Lịch sử in",
