@@ -145,7 +145,8 @@
     "required": "Required",
     "maxHint": "Choose up to {{max}}",
     "soldOut": "Out",
-    "toppingTitle": "Toppings · up to {{max}}"
+    "toppingName": "Toppings",
+    "toppingHint": "Up to {{max}}"
   },
   "checkout": {
     "title": "Payment · Order #{{code}}",
