@@ -4,9 +4,10 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/src/auth/auth-context';
 import { toast } from '@/src/components/ui/toast';
-import { clockAt, formatVnd } from '@/src/data/format';
+import { clockAt, dateTimeAt, formatVnd } from '@/src/data/format';
 import type { HistoryOrder, OrderRefundRef } from '@/src/data/types';
 import {
+  cachedMenuImage,
   completeApprovedCashRefund,
   getOrderReceipt,
   listPrintJobs,
@@ -18,11 +19,15 @@ import {
   type PrintJob,
   type RefundApprovalRequest,
 } from '@/src/services/cashier-api';
-import { toPrintFailure, type PrintFailure } from '@/src/services/printer/bluetooth-printer';
+import { toPrintFailure, type PrintFailure } from '@/src/services/printer/printer-core';
 import { printReceipt, printRefundSlip, type RefundSlipPrintJob } from '@/src/services/printer/print-service';
+import { paymentMethodKey } from '@/src/i18n/labels';
 import { useStation } from '@/src/stations/station-context';
+import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
+import { NumberBox } from '../number-box';
 import { OrderStatusBadge, RefundBadge } from '../status-badge';
+import { historyLineViews, LINE_TEXT_INSET, OrderLineView } from './order-line-view';
 import { PagerPanel } from './pager-panel';
 import { AppModal } from '../ui/app-modal';
 import { Btn } from '../ui/button';
@@ -30,7 +35,6 @@ import { Field } from '../ui/field';
 import { Txt } from '../ui/txt';
 import { PrintErrorDialog } from './print-error-dialog';
 import { ReceiptPdfSection, RefundPdfSection } from './receipt-pdf-section';
-import { ReceiptPreview } from './receipt-preview';
 import { formatRefundReason, RefundDialog, refundableLines } from './refund-dialog';
 
 const MIN_REASON_LENGTH = 3;
@@ -168,7 +172,12 @@ export function OrderDetailDialog({
 
   if (!order) return null;
 
-  // mỗi lượt in tạo 2 job (bill + phiếu số) cùng kết quả → chỉ liệt kê job bill
+  const lineViews = historyLineViews(order, cachedMenuImage);
+  // tiền khách đưa / tiền thừa của lần thu tiền mặt (từ receipt API)
+  const tendered = receipt?.payment?.tenderedAmount != null ? Number(receipt.payment.tenderedAmount) : null;
+  const change = receipt?.payment?.changeAmount != null ? Number(receipt.payment.changeAmount) : 0;
+
+  // đơn cũ có thêm job phiếu số (QUEUE_TICKET) cùng kết quả → chỉ liệt kê job hoá đơn
   const printHistory = printJobs.filter((job) => job.type === 'RECEIPT');
   const reasonValid = reason.trim().length >= MIN_REASON_LENGTH;
 
@@ -351,22 +360,48 @@ export function OrderDetailDialog({
     <AppModal
       visible={!refundOpen && !confirmPayout}
       title={t('orders.detailTitle', { code: order.orderCode })}
+      // ô "ĐƠN" bên trái mã đơn, giống ảnh món cạnh tên món trong hộp chọn tuỳ chọn
+      titleLeading={
+        <NumberBox
+          label={t('baristaQueue.orderLabel')}
+          value={
+            order.callNumber !== undefined
+              ? String(order.callNumber).padStart(3, '0')
+              : order.status === 'Đã huỷ'
+                ? t('status.order.cancelled')
+                : '—'
+          }
+          valueStyle={
+            order.callNumber === undefined && order.status === 'Đã huỷ'
+              ? [styles.cancelledNumber, { color: theme.brand_error }]
+              : undefined
+          }
+        />
+      }
+      // badge trạng thái (Đã thanh toán / Đã hoàn tiền…) ngay dưới mã đơn
+      subtitle={
+        <View style={styles.badges}>
+          <OrderStatusBadge status={order.status} />
+        </View>
+      }
       onClose={onClose}
-      maxWidth={520}
+      maxWidth={720}
       actions={[{ text: t('common.close'), onPress: onClose }]}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.statusRow}>
-          <View style={styles.badges}>
-            <OrderStatusBadge status={order.status} />
+        {/* thời điểm thanh toán + thu ngân ngay đầu chi tiết đơn (badge trạng thái nằm dưới tiêu đề) */}
+        {paidAt || cashierName ? (
+          <View style={styles.statusMeta}>
+            {paidAt ? <Txt variant="caption">{t('orders.paidTime', { time: dateTimeAt(paidAt) })}</Txt> : null}
+            {cashierName ? (
+              <Txt variant="caption" muted>
+                {t('orders.cashier')}: {cashierName}
+              </Txt>
+            ) : null}
           </View>
-          {cashierName ? (
-            <Txt variant="caption" muted>
-              {t('orders.cashier')}: {cashierName}
-            </Txt>
-          ) : null}
-        </View>
+        ) : null}
 
-        {order.status === 'Đã huỷ' && order.cancelledReason ? (
+        {/* đơn đã hoàn tiền thì lý do hiện dưới từng món đã hoàn (danh sách món bên dưới) */}
+        {order.status === 'Đã huỷ' && order.cancelledReason && !order.refundedAmount ? (
           <Txt variant="caption" muted>
             {t('orders.cancelledReason', { reason: formatRefundReason(order.cancelledReason, t) })}
           </Txt>
@@ -380,30 +415,6 @@ export function OrderDetailDialog({
           ready={order.status === 'Sẵn sàng'}
           onChanged={() => onPagerChanged?.()}
         />
-
-        {order.refundedAmount ? (
-          <View style={[styles.refundBox, { borderColor: theme.border_color_base }]}>
-            <View style={styles.refundHead}>
-              <RefundBadge amount={order.refundedAmount} />
-            </View>
-            {/* chỉ dựng danh sách món đã hoàn cục bộ khi không tìm được PDF phiếu hoàn trên backend */}
-            {refunds.length === 0 ? (
-              <>
-                {order.lines
-                  .filter((line) => line.status === 'Huỷ' && !line.parentId)
-                  .map((line) => (
-                    <Txt key={line.id} variant="caption" muted numberOfLines={2}>
-                      {line.qty} × {line.name}
-                      {line.cancelledReason && order.status !== 'Đã huỷ'
-                        ? ` · ${formatRefundReason(line.cancelledReason, t)}`
-                        : ''}
-                    </Txt>
-                  ))}
-                <Txt variant="tiny" muted>{t('refund.pdf.notFound')}</Txt>
-              </>
-            ) : null}
-          </View>
-        ) : null}
 
         {/* Phiếu hoàn tiền: xem / in lại đúng PDF backend đã lưu cho từng lượt hoàn */}
         {refunds.map((refund, index) => (
@@ -452,11 +463,59 @@ export function OrderDetailDialog({
           </RefundPdfSection>
         ))}
 
-        <ReceiptPreview
-          order={order}
-          branchName={receipt?.seller.branchName}
-          trackingUrl={receipt?.tracking?.url}
-        />
+        {/* danh sách món cùng bố cục với giỏ hàng (ảnh, khung size, tuỳ chọn gạch đầu dòng, món con của combo);
+            hoá đơn thật xem ở mục PDF bên dưới */}
+        <View>
+          {lineViews.map((line, index) => {
+            // món đã hoàn tiền: nhãn "Đã hoàn …" + lý do nằm ngay dưới món đó (không làm mờ theo dòng đã huỷ)
+            const source = order.lines.find((l) => l.id === line.key);
+            const refunded = !!order.refundedAmount && !!source && source.status === 'Huỷ';
+            const reason = source?.cancelledReason ?? (order.status === 'Đã huỷ' ? order.cancelledReason : undefined);
+            return (
+              <OrderLineView
+                key={line.key}
+                line={line}
+                last={index === lineViews.length - 1}
+                footer={
+                  refunded && source ? (
+                    <View style={styles.lineRefund}>
+                      <RefundBadge amount={source.lineTotal ?? source.unitPrice * source.qty} />
+                      {reason ? (
+                        <Txt variant="caption" muted style={styles.lineRefundReason}>
+                          {t('refund.reasonLabel')}: {formatRefundReason(reason, t)}
+                        </Txt>
+                      ) : null}
+                    </View>
+                  ) : undefined
+                }
+              />
+            );
+          })}
+          <View style={[styles.summary, { borderTopColor: theme.border_color_base }]}>
+            <View style={styles.summaryRow}>
+              <Txt variant="title" muted>{t('orders.total')}</Txt>
+              <Txt style={styles.total}>{formatVnd(order.total)}</Txt>
+            </View>
+            {order.payment ? (
+              <View style={styles.summaryRow}>
+                <Txt variant="caption" muted>{t('orders.method')}</Txt>
+                <Txt variant="caption">{t(paymentMethodKey[order.payment.method])}</Txt>
+              </View>
+            ) : null}
+            {tendered !== null && change > 0 ? (
+              <>
+                <View style={styles.summaryRow}>
+                  <Txt variant="caption" muted>{t('receipt.tendered')}</Txt>
+                  <Txt variant="caption">{formatVnd(tendered)}</Txt>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Txt variant="caption" muted>{t('receipt.change')}</Txt>
+                  <Txt variant="caption">{formatVnd(change)}</Txt>
+                </View>
+              </>
+            ) : null}
+          </View>
+        </View>
 
         {paid ? <ReceiptPdfSection orderId={order.id} /> : null}
 
@@ -555,7 +614,7 @@ const styles = StyleSheet.create({
   scroll: { maxHeight: 620 },
   body: { gap: 12 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  statusMeta: { gap: 1 },
   reasonBox: { gap: 10 },
   reasonActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
   note: { textAlign: 'center' },
@@ -563,6 +622,11 @@ const styles = StyleSheet.create({
   history: { gap: 6 },
   historyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   historyMain: { flex: 1 },
-  refundBox: { gap: 4, borderWidth: 1, borderStyle: 'dashed', borderRadius: 6, padding: 10 },
-  refundHead: { flexDirection: 'row', marginBottom: 2 },
+  // nhãn đã hoàn + lý do dưới món đã hoàn, thụt vào thẳng với tên món (bỏ qua cột ảnh)
+  lineRefund: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingLeft: LINE_TEXT_INSET },
+  lineRefundReason: { flexShrink: 1 },
+  summary: { gap: 4, paddingTop: 12, borderTopWidth: 1 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  total: { fontFamily: fontFamily.bold, fontSize: 22, lineHeight: 28 },
+  cancelledNumber: { fontFamily: fontFamily.bold, fontSize: 13, lineHeight: 26 },
 });

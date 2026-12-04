@@ -1,10 +1,12 @@
 import { toast } from '@/src/components/ui/toast';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MenuToggleRow } from '@/src/components/barista/menu-toggle-row';
 import { EmptyState } from '@/src/components/empty-state';
 import { ALL_CATEGORIES, MenuCategoryTabs } from '@/src/components/pos/menu-category-tabs';
 import { MenuItemCard, type MenuCardToggle } from '@/src/components/pos/menu-item-card';
@@ -14,7 +16,7 @@ import { Field } from '@/src/components/ui/field';
 import { Icon, IconButton } from '@/src/components/ui/icon';
 import { Segmented } from '@/src/components/ui/segmented';
 import { Txt } from '@/src/components/ui/txt';
-import { normalizeText } from '@/src/data/order-utils';
+import { newItemsFirst, normalizeText } from '@/src/data/order-utils';
 import { useStore } from '@/src/data/store';
 import type { MenuCategory, MenuItem } from '@/src/data/types';
 import {
@@ -44,13 +46,42 @@ type Card =
 
 type StatusFilter = 'all' | 'available' | 'unavailable';
 
-/** Trạng thái công tắc của thẻ (cờ còn bán ở chi nhánh do pha chế/quản lý bật tắt). */
+type MenuView = 'grid' | 'list';
+const VIEW_STORAGE_KEY = 'barista.menuView';
+
+/** Dạng xem lưới / danh sách, nhớ trên máy để lần mở sau giữ nguyên lựa chọn của pha chế. */
+function useMenuView() {
+  const [view, setView] = useState<MenuView>('grid');
+  useEffect(() => {
+    AsyncStorage.getItem(VIEW_STORAGE_KEY)
+      .then((stored) => {
+        if (stored === 'grid' || stored === 'list') setView(stored);
+      })
+      .catch(() => undefined);
+  }, []);
+  const change = useCallback((next: MenuView) => {
+    setView(next);
+    AsyncStorage.setItem(VIEW_STORAGE_KEY, next).catch(() => undefined);
+  }, []);
+  return [view, change] as const;
+}
+
+/** Owner đã tắt món/tuỳ chọn ở cấp chuỗi → ngừng kinh doanh, chi nhánh không bật lại được. */
+const isChainOff = (card: Card) =>
+  card.kind === 'item' ? card.item.chainAvailable === false : !card.chainAvailable;
+
+/**
+ * Trạng thái công tắc của thẻ (cờ còn bán ở chi nhánh do pha chế/quản lý bật tắt). Món Owner đã tắt
+ * luôn tính là không có sẵn, dù cờ chi nhánh còn bật.
+ */
 const isChecked = (card: Card) =>
-  card.kind === 'item' ? (card.item.branchAvailable ?? card.item.available) : card.branchAvailable;
+  !isChainOff(card) &&
+  (card.kind === 'item' ? (card.item.branchAvailable ?? card.item.available) : card.branchAvailable);
 
 /**
  * Báo hết món hoặc hết một tuỳ chọn như topping (BA-03, mục 6.6). Bố cục giống lưới chọn món của
- * thu ngân, nút "+" được thay bằng công tắc còn bán. Tắt là quầy thu ngân không bán được ngay;
+ * thu ngân, nút "+" được thay bằng công tắc còn bán; có thể chuyển sang dạng danh sách mỗi món một
+ * dòng (`MenuToggleRow`). Tắt là quầy thu ngân không bán được ngay;
  * dòng đã trả tiền chứa món đó chuyển Hết món và báo Quản lý (BR-36).
  */
 export default function BaristaMenuScreen() {
@@ -63,6 +94,7 @@ export default function BaristaMenuScreen() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [width, setWidth] = useState(0);
+  const [view, changeView] = useMenuView();
 
   const reload = useCallback(async () => {
     try {
@@ -72,6 +104,16 @@ export default function BaristaMenuScreen() {
       toast.fail(reason instanceof Error ? reason.message : t('baristaMenu.loadFailed'), 2, undefined, false);
     }
   }, [replaceMenu, t]);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const pullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await reload();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [reload]);
 
   // màn hình tự tải menu mỗi lần được focus, không dựa vào việc hàng đợi đã tải trước
   useFocusEffect(
@@ -222,11 +264,15 @@ export default function BaristaMenuScreen() {
 
   const itemCards = useMemo<Card[]>(
     () =>
-      state.menu.map((item) => ({
-        kind: 'item',
-        item,
-        label: state.categories.find((c) => c.id === item.categoryId)?.label ?? '',
-      })),
+      // món mới (badge "Mới") lên đầu; lọc danh mục / từ khoá / trạng thái phía sau giữ nguyên thứ tự này
+      newItemsFirst(
+        state.menu.map((item): Card => ({
+          kind: 'item',
+          item,
+          label: state.categories.find((c) => c.id === item.categoryId)?.label ?? '',
+        })),
+        (c) => c.item,
+      ),
     [state.menu, state.categories],
   );
 
@@ -258,11 +304,12 @@ export default function BaristaMenuScreen() {
     const busy = working.has(card.item.id);
     if (card.kind !== 'item') {
       return {
-        checked: card.branchAvailable,
+        checked: isChecked(card),
         disabled: busy || !card.chainAvailable,
         loading: busy,
         note: card.chainAvailable ? undefined : t('baristaMenu.chainDisabled'),
         noteColor: theme.brand_error,
+        badge: card.chainAvailable ? undefined : t('baristaMenu.discontinued'),
         onChange: (v) => askChange(card, v),
       };
     }
@@ -282,6 +329,9 @@ export default function BaristaMenuScreen() {
       loading: busy,
       note,
       noteColor: chainOff || notAssigned ? theme.brand_error : theme.brand_warning,
+      badge: chainOff ? t('baristaMenu.discontinued') : undefined,
+      // ngừng kinh doanh: badge trên ảnh đã đủ, ẩn công tắc + ghi chú vì chi nhánh không bật lại được
+      hidden: chainOff,
       onChange: (v) => askChange(card, v),
     };
   };
@@ -313,30 +363,61 @@ export default function BaristaMenuScreen() {
           onChange={setCategory}
           allLabel={t('pos.allCategories')}
         />
-        <Segmented<StatusFilter>
-          style={styles.statusRow}
-          value={status}
-          onChange={setStatus}
-          options={[
-            { value: 'all', label: t('baristaMenu.filterAll', { count: matched.length }) },
-            { value: 'available', label: t('baristaMenu.filterAvailable', { count: availableCount }) },
-            {
-              value: 'unavailable',
-              label: t('baristaMenu.filterUnavailable', { count: matched.length - availableCount }),
-            },
-          ]}
-        />
+        <View style={styles.statusRow}>
+          <Segmented<StatusFilter>
+            style={styles.statusFilter}
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: 'all', label: t('baristaMenu.filterAll', { count: matched.length }) },
+              { value: 'available', label: t('baristaMenu.filterAvailable', { count: availableCount }) },
+              {
+                value: 'unavailable',
+                label: t('baristaMenu.filterUnavailable', { count: matched.length - availableCount }),
+              },
+            ]}
+          />
+          {/* chuyển dạng xem: lưới thẻ có ảnh lớn ↔ danh sách mỗi món một dòng */}
+          <View style={[styles.viewToggle, { borderColor: theme.border_color_base }]}>
+            {(['grid', 'list'] as const).map((mode) => {
+              const selected = view === mode;
+              return (
+                <Pressable
+                  key={mode}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={mode === 'grid' ? t('baristaMenu.viewGrid') : t('baristaMenu.viewList')}
+                  onPress={() => changeView(mode)}
+                  style={[styles.viewBtn, selected && { backgroundColor: theme.brand_primary }]}>
+                  <Icon
+                    name={mode}
+                    size={18}
+                    color={selected ? theme.brand_on_primary : theme.color_text_base}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
       </View>
       <View style={styles.list} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {width > 0 ? (
           <FlatList
-            key={`${category}-${status}-${columns}`}
+            key={`${category}-${status}-${view}-${columns}`}
             data={visible}
-            numColumns={columns}
+            numColumns={view === 'grid' ? columns : 1}
             keyExtractor={(c) => `${c.kind}-${c.item.id}`}
-            columnWrapperStyle={styles.row}
+            columnWrapperStyle={view === 'grid' ? styles.row : undefined}
             contentContainerStyle={styles.grid}
             keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void pullRefresh()}
+                tintColor={theme.brand_primary}
+                colors={[theme.brand_primary]}
+              />
+            }
             ListEmptyComponent={
               matched.length > 0 ? (
                 <EmptyState icon="search" title={t('baristaMenu.noStatusMatch')} />
@@ -346,16 +427,26 @@ export default function BaristaMenuScreen() {
                 <EmptyState icon="receipt" title={t('pos.emptyMenu')} />
               )
             }
-            renderItem={({ item: card }) => (
-              <View style={{ width: itemWidth }}>
-                <MenuItemCard
+            renderItem={({ item: card }) =>
+              view === 'list' ? (
+                <MenuToggleRow
                   item={card.item}
                   available={card.item.available}
+                  subtitle={card.label}
                   hideImage={card.kind !== 'item'}
                   toggle={toggleFor(card)}
                 />
-              </View>
-            )}
+              ) : (
+                <View style={{ width: itemWidth }}>
+                  <MenuItemCard
+                    item={card.item}
+                    available={card.item.available}
+                    hideImage={card.kind !== 'item'}
+                    toggle={toggleFor(card)}
+                  />
+                </View>
+              )
+            }
           />
         ) : null}
       </View>
@@ -391,7 +482,10 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   headerWrap: { paddingHorizontal: GRID_PADDING, paddingTop: 16 },
   tabsWrap: { paddingHorizontal: GRID_PADDING, paddingTop: 8 },
-  statusRow: { paddingVertical: 4, marginTop: 4 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4, marginTop: 4 },
+  statusFilter: { flex: 1, flexWrap: 'wrap' },
+  viewToggle: { flexDirection: 'row', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
+  viewBtn: { width: 40, height: 34, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1 },
   grid: { gap: GRID_GAP, padding: GRID_PADDING },
   row: { gap: GRID_GAP, alignItems: 'flex-start' },

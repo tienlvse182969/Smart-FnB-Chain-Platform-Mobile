@@ -1,6 +1,7 @@
+import type InputItem from '@ant-design/react-native/lib/input-item';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Image, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ImageBackground, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/src/auth/auth-context';
@@ -55,6 +56,21 @@ export default function LoginScreen() {
   const [mode, setMode] = useState<'pick' | 'manual'>('manual');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const passwordRef = useRef<InputItem>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const passwordBoxRef = useRef<View>(null);
+  const scrollY = useRef(0);
+  // Bàn phím tablet cao che ô mật khẩu khi focus chuyển từ email xuống: chỉ cuộn đúng phần ô bị che (+ chút đệm), không cuộn hết.
+  const revealPassword = () => {
+    setTimeout(() => {
+      const keyboardTop = Keyboard.metrics()?.screenY;
+      if (keyboardTop === undefined) return;
+      passwordBoxRef.current?.measureInWindow((_x, y, _w, height) => {
+        const overflow = y + height + 96 - keyboardTop;
+        if (overflow > 0) scrollRef.current?.scrollTo({ y: scrollY.current + overflow, animated: true });
+      });
+    }, 200);
+  };
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Màn "Quên mật khẩu" chồng lên mode hiện tại — quay lại thì giữ nguyên tài khoản đang chọn.
@@ -150,9 +166,13 @@ export default function LoginScreen() {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.center}
           keyboardShouldPersistTaps="handled"
-          onScroll={measureCard}
+          onScroll={(event) => {
+            scrollY.current = event.nativeEvent.contentOffset.y;
+            measureCard();
+          }}
           scrollEventThrottle={32}>
           <View ref={cardRef} collapsable={false} style={styles.card} onLayout={measureCard}>
             <GlassLayer frame={cardFrame} source={LOGIN_BACKGROUND} sourceRect={backgroundRect} blur={20} veil="rgba(255,255,255,0.6)" />
@@ -189,10 +209,12 @@ export default function LoginScreen() {
               <>
                 <View style={styles.selected}>
                   <Avatar account={selected} size={72} />
-                  <Txt variant="bodyStrong">{selected.name}</Txt>
-                  <Txt variant="caption" muted>{selected.email} · {roleLabel(selected.role)}</Txt>
+                  <Txt variant="bodyStrong" style={styles.selectedText}>{selected.name}</Txt>
+                  <Txt variant="caption" muted style={styles.selectedText}>{selected.email} · {roleLabel(selected.role)}</Txt>
                 </View>
-                <Field label="Mật khẩu" value={password} onChangeText={setPassword} secureTextEntry autoFocus left={<Icon name="lock" size={17} color={theme.color_text_caption} />} />
+                <View ref={passwordBoxRef} collapsable={false}>
+                  <Field label="Mật khẩu" value={password} onChangeText={setPassword} secureTextEntry autoFocus onFocus={revealPassword} returnKeyType="done" onSubmitEditing={() => void submit()} left={<Icon name="lock" size={17} color={theme.color_text_caption} />} />
+                </View>
                 {error ? <Txt variant="caption" color={theme.brand_error}>{error}</Txt> : null}
                 <Btn label="Đăng nhập" icon="login" block loading={submitting} onPress={submit} />
                 <Btn label="Quên mật khẩu?" variant="plain" block onPress={openForgot} />
@@ -201,8 +223,30 @@ export default function LoginScreen() {
             ) : (
               <>
                 <Txt variant="body" muted style={styles.subtitle}>Dành cho Thu ngân và Pha chế</Txt>
-                <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" left={<Icon name="user" size={17} color={theme.color_text_caption} />} />
-                <Field label="Mật khẩu" value={password} onChangeText={setPassword} secureTextEntry left={<Icon name="lock" size={17} color={theme.color_text_caption} />} />
+                <Field
+                  label="Email"
+                  value={email}
+                  onChangeText={setEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  returnKeyType="next"
+                  blurOnSubmit={false}
+                  onSubmitEditing={() => passwordRef.current?.focus()}
+                  left={<Icon name="user" size={17} color={theme.color_text_caption} />}
+                />
+                <View ref={passwordBoxRef} collapsable={false}>
+                  <Field
+                    inputRef={passwordRef}
+                    onFocus={revealPassword}
+                    label="Mật khẩu"
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry
+                    returnKeyType="done"
+                    onSubmitEditing={() => void submit()}
+                    left={<Icon name="lock" size={17} color={theme.color_text_caption} />}
+                  />
+                </View>
                 {error ? <Txt variant="caption" color={theme.brand_error}>{error}</Txt> : null}
                 <Btn label="Đăng nhập" icon="login" block loading={submitting} onPress={submit} />
                 <Btn label="Quên mật khẩu?" variant="plain" block onPress={openForgot} />
@@ -249,8 +293,12 @@ const styles = StyleSheet.create({
   avatar: { alignItems: 'center', justifyContent: 'center' },
   removeBadge: { position: 'absolute', top: 4, right: 12, width: 20, height: 20, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   selected: { alignItems: 'center', gap: 4 },
+  // Android: Text co theo nội dung đo được (alignItems: center) dễ bị đo hụt vài px với font tuỳ chỉnh
+  // → chữ cuối của tên bị cắt. Cho Text chiếm đủ bề ngang thẻ rồi căn giữa bằng textAlign để không phụ thuộc số đo.
+  selectedText: { alignSelf: 'stretch', textAlign: 'center' },
   footer: { alignItems: 'center', gap: 4, marginTop: -4 },
   privacy: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
-  privacyText: { textDecorationLine: 'underline' },
+  // paddingRight: chừa dư bề ngang, tránh Android đo hụt làm mất chữ cuối ("tư").
+  privacyText: { textDecorationLine: 'underline', paddingRight: 4 },
   version: { textAlign: 'center' },
 });

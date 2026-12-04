@@ -9,34 +9,35 @@
     "retry": "Thử lại"
   },
   "pager": {
-    "title": "Máy báo rung",
-    "label": "Số máy báo rung",
+    "title": "Số bàn",
+    "label": "Số bàn",
     "placeholder": "1 – 999",
-    "hint": "Nhập số trên máy báo rung đưa cho khách (không bắt buộc).",
-    "assign": "Gán máy",
-    "change": "Đổi máy",
-    "remove": "Gỡ máy",
+    "hint": "Nhập số bàn của khách (không bắt buộc).",
+    "assign": "Gán bàn",
+    "change": "Đổi bàn",
+    "remove": "Gỡ bàn",
     "save": "Lưu",
-    "short": "Máy #{{number}}",
-    "assigned": "Đã gán máy báo rung #{{number}}",
-    "removed": "Đã gỡ máy báo rung",
-    "notify": "Đã gọi máy",
-    "notifyLong": "Ghi nhận đã gọi máy báo rung",
+    "short": "Bàn #{{number}}",
+    "assigned": "Đã gán bàn #{{number}}",
+    "removed": "Đã gỡ số bàn",
+    "notify": "Đã gọi bàn",
+    "notifyLong": "Ghi nhận đã gọi bàn",
     "notified": "Đã gọi lúc {{time}}",
-    "notifiedToast": "Đã ghi nhận gọi máy #{{number}}",
-    "readyHint": "Món đã xong — bấm gọi trên bộ phát máy báo rung rồi ghi nhận tại đây.",
+    "notifiedToast": "Đã ghi nhận gọi bàn #{{number}}",
+    "readyHint": "Món đã xong — gọi bàn rồi ghi nhận tại đây.",
     "errors": {
-      "range": "Số máy báo rung phải là số nguyên từ 1 đến 999.",
-      "taken": "Máy #{{number}} đang gán cho một đơn khác chưa hoàn tất.",
-      "notOpen": "Chỉ gán được máy báo rung cho đơn đã thanh toán và chưa hoàn tất.",
-      "notReady": "Chỉ ghi nhận gọi khi đơn đã sẵn sàng và vẫn gán đúng máy này.",
+      "range": "Số bàn phải là số nguyên từ 1 đến 999.",
+      "taken": "Bàn #{{number}} đang gán cho một đơn khác chưa hoàn tất.",
+      "notOpen": "Chỉ gán được số bàn cho đơn đã thanh toán và chưa hoàn tất.",
+      "notReady": "Chỉ ghi nhận gọi khi đơn đã sẵn sàng và vẫn gán đúng bàn này.",
       "notFound": "Không tìm thấy đơn trong chi nhánh của bạn.",
-      "forbidden": "Tài khoản không có quyền thao tác máy báo rung.",
-      "generic": "Không cập nhật được máy báo rung"
+      "forbidden": "Tài khoản không có quyền thao tác số bàn.",
+      "generic": "Không cập nhật được số bàn"
     }
   },
   "account": {
     "screenTitle": "Tài khoản",
+    "branch": "Chi nhánh {{name}}",
     "settingsSection": "Cài đặt thiết bị",
     "logout": "Đăng xuất",
     "privacyPolicy": "Chính sách quyền riêng tư",
@@ -109,21 +110,31 @@
     "demoNote": "Bản mô phỏng: chưa kết nối máy chủ, dữ liệu chỉ nằm trên thiết bị này."
   },
   "pos": {
-    "cartTitle": "Đơn đang tạo",
+    "cartTitle": "Giỏ hàng",
     "cartCount": "{{count}} món",
+    "editLine": "Sửa món",
+    "totalLabel": "Tổng cộng",
+    "lineNotOnMenu": "Món này không còn trên thực đơn, không sửa được.",
     "emptyCartTitle": "Chưa có món nào",
     "emptyCart": "Chọn món ở bên trái để thêm vào đơn.",
     "emptyMenu": "Danh mục này chưa có món nào.",
-    "checkoutBtn": "Thanh toán · {{total}}",
+    "checkoutBtn": "Thanh toán",
+    "processing": "Đang xử lý…",
+    "viewCart": "Xem giỏ hàng",
+    "addMore": "Thêm món",
+    "displayDisconnected": "Màn hình khách mất kết nối",
+    "clearCartTitle": "Xoá giỏ hàng?",
+    "clearCartMessage": "Toàn bộ {{count}} món trong giỏ hàng sẽ bị xoá. Bạn có chắc muốn xoá không?",
+    "clearCartConfirm": "Xoá giỏ hàng",
     "errors": {
       "unavailable": "Có món hoặc topping vừa hết: {{names}}. Vui lòng bỏ khỏi đơn rồi thử lại."
     },
     "allCategories": "Tất cả",
     "searchPlaceholder": "Tìm món…",
+    "newItem": "Mới",
     "noResultsTitle": "Không tìm thấy món",
     "noResultsHint": "Thử từ khoá khác hoặc chọn \"Tất cả\".",
-    "comboTab": "Combo",
-    "comboMore": "+{{count}} món khác"
+    "comboTab": "Combo"
   },
   "comboOptionsDialog": {
     "fixed": "Cố định trong combo: {{value}}"
@@ -133,10 +144,12 @@
     "noteLabel": "Ghi chú cho bếp & pha chế",
     "notePlaceholder": "Ví dụ: ít ngọt, không hành…",
     "addBtn": "Thêm · {{total}}",
+    "updateBtn": "Cập nhật · {{total}}",
     "required": "Bắt buộc",
     "maxHint": "Chọn tối đa {{max}}",
     "soldOut": "Hết",
-    "toppingTitle": "Topping · tối đa {{max}} phần"
+    "toppingName": "Topping",
+    "toppingHint": "Tối đa {{max}} phần"
   },
   "checkout": {
     "title": "Thanh toán · Đơn #{{code}}",
@@ -155,13 +168,51 @@
     "startQr": "Tạo mã QR",
     "paidTitle": "Thanh toán thành công",
     "callNumber": "Số gọi",
-    "printed": "Đã in bill và phiếu số",
+    "printed": "Đã in hoá đơn",
     "newOrder": "Đơn mới",
     "expired": "Mã QR đã hết hạn, đơn đã bị huỷ.",
     "cancelled": "Đơn đã được huỷ.",
     "printFailedTitle": "In thất bại",
     "printFailedHint": "Đơn vẫn đã thanh toán và đã chuyển xuống bếp & pha chế. Kiểm tra máy in rồi in lại.",
-    "reprint": "In lại"
+    "reprint": "In lại",
+    "payTitle": "Thanh toán {{code}}",
+    "totalCaps": "TỔNG THANH TOÁN",
+    "tendered": "Tiền khách đưa",
+    "suggestTender": "Nhập {{amount}}",
+    "change": "Tiền thừa",
+    "notEnough": "Số tiền khách đưa chưa đủ.",
+    "confirmCashReceived": "Xác nhận đã thu tiền",
+    "waitingPayos": "Đang chờ PayOS xác nhận thanh toán…",
+    "lastChecked": "Kiểm tra gần nhất: {{time}}",
+    "sentToBar": "Đơn đã được chuyển tới pha chế.",
+    "changeDue": "TIỀN THỪA TRẢ KHÁCH",
+    "tableLabel": "Số bàn",
+    "tableHint": "Nhập số bàn của khách để in lên hoá đơn rồi bấm In hoá đơn.",
+    "printBill": "In hoá đơn",
+    "printNoTable": "In không kèm số bàn",
+    "skipPrint": "Bỏ qua in",
+    "printing": "Đang in hoá đơn…",
+    "printDone": "Đã in hoá đơn.",
+    "printSkipped": "Đã bỏ qua in hoá đơn.",
+    "printerUnset": "Chưa chọn máy in. Vào Tài khoản > Máy in hóa đơn để chọn.",
+    "printFailedNote": "{{error}} Thanh toán vẫn đã được ghi nhận.",
+    "printFailedFallback": "Không in được hóa đơn",
+    "confirmSwitchTitle": "Đổi sang tiền mặt?",
+    "confirmSwitchBody": "Mã QR hiện tại sẽ bị hủy, khách không thể quét để thanh toán nữa. Đơn được giữ lại để thu tiền mặt.",
+    "confirmCancelTitle": "Hủy đơn để sửa lại?",
+    "confirmCancelBody": "Mã QR đang chờ thanh toán sẽ bị hủy cùng đơn này. Giỏ hàng được giữ lại để bạn sửa.",
+    "keepQr": "Giữ mã QR",
+    "cancelQrUseCash": "Hủy QR, thu tiền mặt",
+    "cancelOrder": "Hủy đơn",
+    "qrInvalid": "Đơn hoặc mã QR đã hết hiệu lực.",
+    "qrExpiredKeepCart": "Mã QR đã hết hạn. Giỏ hàng được giữ lại để bạn chốt lại đơn.",
+    "qrExpiredRecreate": "Mã QR đã hết hiệu lực. Hãy quay lại và tạo thanh toán mới.",
+    "needsManager": "Khoản tiền cần Quản lý kiểm tra trước khi chuyển xuống bếp & pha chế.",
+    "recheckFailed": "Chưa kiểm tra được PayOS",
+    "cancelFailed": "Không thể hủy đơn",
+    "cashFailed": "Không thể ghi nhận thanh toán",
+    "qrCreateFailed": "Không thể tạo mã QR",
+    "qrCancelFailed": "Không thể hủy mã QR"
   },
   "orders": {
     "title": "Lịch sử đơn",
@@ -171,12 +222,17 @@
     "dayYesterday": "Hôm qua",
     "emptyTitle": "Chưa có đơn nào",
     "emptyHint": "Đơn tạo ở màn hình Bán hàng sẽ hiện ở đây.",
+    "searchPlaceholder": "Tìm theo số đơn, số bàn, mã đơn…",
+    "searchEmptyTitle": "Không tìm thấy đơn",
+    "searchEmptyHintToday": "Thử từ khoá khác, hoặc chuyển sang 30 ngày gần đây.",
+    "searchEmptyHint": "Thử từ khoá khác hoặc bộ lọc khác.",
     "orderCode": "Đơn #{{code}}",
     "detailTitle": "Đơn #{{code}}",
     "cashier": "Thu ngân",
+    "paidTime": "Thanh toán lúc {{time}}",
     "method": "Hình thức",
     "total": "Tổng tiền",
-    "reprint": "In lại bill và phiếu số",
+    "reprint": "In lại hoá đơn",
     "reprinted": "Đã in lại (lần {{count}})",
     "cancelledReason": "Lý do huỷ: {{reason}}",
     "printFailedToast": "In thất bại, kiểm tra máy in",
@@ -210,9 +266,14 @@
     }
   },
   "receipt": {
-    "callNumberSlip": "Phiếu số",
-    "showToPickup": "Đưa phiếu này để nhận món khi được gọi số.",
-    "scanToTrack": "Quét để nhận thông báo khi món xong."
+    "tableNumber": "Số bàn",
+    "tendered": "Tiền khách đưa",
+    "change": "Tiền thừa",
+    "wifi": "WIFI",
+    "wifiName": "Tên: {{name}}",
+    "wifiPassword": "Mật khẩu: {{password}}",
+    "scanToReview": "Quét mã để đánh giá quán",
+    "thanks": "Cảm ơn quý khách!"
   },
   "baristaQueue": {
     "title": "Hàng đợi làm món",
@@ -233,6 +294,8 @@
     "readyCount": "{{count}} đơn chờ nhận",
     "readyEmpty": "Chưa có đơn nào chờ khách nhận.",
     "handOver": "Đã giao",
+    "tableLabel": "Bàn",
+    "orderLabel": "Đơn",
     "outOfStockTitle": "Đã trả tiền nhưng hết món — báo Quản lý",
     "outOfStockItem": "#{{call}} · {{name}}",
     "showMoreCups": "+{{count}} phần nữa",
@@ -249,7 +312,10 @@
     "filterAvailable": "Có sẵn ({{count}})",
     "filterUnavailable": "Không có sẵn ({{count}})",
     "noStatusMatch": "Không có món nào ở trạng thái này",
+    "viewGrid": "Xem dạng lưới",
+    "viewList": "Xem dạng danh sách",
     "chainDisabled": "Owner đã tắt món",
+    "discontinued": "Ngừng kinh doanh",
     "notAssigned": "Chưa gán cho chi nhánh",
     "noPortions": "Đã hết số lượng",
     "loadFailed": "Không thể tải danh sách món",
@@ -274,6 +340,7 @@
     "replaceNote": "Ghép máy mới thì máy đang ghép tự bị gỡ khỏi quầy. Thu hồi hẳn do Quản lý thực hiện.",
     "pairedAt": "ghép lúc {{time}}",
     "disconnectedHint": "Khi thu QR, mã sẽ hiện ngay trên máy này để xoay cho khách quét.",
+    "disconnectedOnLogout": "Hệ thống đã ngắt kết nối màn hình phía khách",
     "simulateDisconnect": "Giả lập: màn hình khách mất kết nối",
     "simulateDisconnectHint": "Bản mô phỏng — dùng để thử luồng thu QR khi màn hình khách mất kết nối (BR-47).",
     "status": {
@@ -309,14 +376,18 @@
   "printer": {
     "section": "Máy in hóa đơn",
     "none": "Chưa chọn máy in",
-    "noneHint": "Ghép đôi máy in trong Cài đặt Bluetooth của Android, rồi chọn máy in ở đây.",
+    "noneHint": "Chọn máy in Bluetooth đã ghép đôi, máy in cắm cổng USB hoặc máy in tích hợp sẵn trong máy POS.",
     "choose": "Chọn máy in",
     "change": "Đổi máy in",
-    "pickTitle": "Chọn máy in đã ghép đôi",
-    "pickEmpty": "Chưa có thiết bị nào được ghép đôi. Hãy ghép máy in trong Cài đặt Bluetooth của Android (mã PIN thường là 0000 hoặc 1234).",
+    "pickTitle": "Chọn máy in",
+    "pickEmpty": {
+      "BLUETOOTH": "Chưa có thiết bị nào được ghép đôi. Hãy ghép máy in trong Cài đặt Bluetooth của Android (mã PIN thường là 0000 hoặc 1234).",
+      "USB": "Không thấy máy in USB nào. Hãy cắm dây USB từ máy in vào máy POS (dùng cáp OTG nếu cần), bật nguồn máy in rồi chọn lại.",
+      "BUILTIN": "Máy này không có máy in tích hợp được hỗ trợ (hiện hỗ trợ máy POS Sunmi)."
+    },
     "testPrint": "In thử",
     "testPrinted": "Đã gửi phiếu in thử.",
-    "loadFailed": "Không đọc được danh sách thiết bị Bluetooth.",
+    "loadFailed": "Không đọc được danh sách máy in.",
     "remove": "Bỏ chọn",
     "printMode": "Kiểu in trên bill",
     "modeImage": "Ảnh (có dấu)",
@@ -328,13 +399,13 @@
       "NOT_CONFIGURED": {
         "title": "Chưa chọn máy in",
         "tips": {
-          "0": "Vào Tài khoản > Máy in hóa đơn để chọn máy in Bluetooth đã ghép đôi."
+          "0": "Vào Tài khoản > Máy in hóa đơn để chọn máy in (Bluetooth, USB hoặc máy in tích hợp)."
         }
       },
       "UNSUPPORTED": {
         "title": "Thiết bị không in được",
         "tips": {
-          "0": "In Bluetooth chỉ chạy trên Android với development build (không dùng Expo Go)."
+          "0": "In Bluetooth, USB và máy in tích hợp chỉ chạy trên Android với development build (không dùng Expo Go)."
         }
       },
       "NO_PERMISSION": {
@@ -354,7 +425,7 @@
         "tips": {
           "0": "Máy in đã bật nguồn và nằm gần thiết bị POS.",
           "1": "Máy in còn giấy, nắp đóng kín và không bị kẹt giấy.",
-          "2": "Máy in đã ghép đôi trong Cài đặt Bluetooth và không đang kết nối với thiết bị khác.",
+          "2": "Máy in Bluetooth đã ghép đôi và không đang kết nối với thiết bị khác; máy in USB đã cắm chắc dây.",
           "3": "Tắt rồi bật lại máy in nếu vẫn lỗi."
         }
       },
@@ -366,7 +437,32 @@
           "2": "Bấm Thử lại sau khi xử lý xong."
         }
       },
-      "orderPaid": "Thanh toán vẫn đã được ghi nhận. Bạn có thể in lại bất cứ lúc nào trong màn Lịch sử đơn."
+      "orderPaid": "Thanh toán vẫn đã được ghi nhận. Bạn có thể in lại bất cứ lúc nào trong màn Lịch sử đơn.",
+      "USB_PERMISSION": {
+        "title": "Chưa cấp quyền máy in USB",
+        "tips": {
+          "0": "Khi hộp thoại hệ thống hiện ra, chọn Cho phép để ứng dụng dùng máy in USB.",
+          "1": "Rút dây USB rồi cắm lại, sau đó bấm Thử lại."
+        }
+      },
+      "DEVICE_NOT_FOUND": {
+        "title": "Không thấy máy in",
+        "tips": {
+          "0": "Máy in USB đã cắm chắc dây và đã bật nguồn.",
+          "1": "Vào Tài khoản > Máy in hóa đơn để chọn lại máy in nếu bạn đã đổi máy in hoặc cổng cắm."
+        }
+      },
+      "PAPER_OUT": {
+        "title": "Máy in hết giấy hoặc mở nắp",
+        "tips": {
+          "0": "Lắp thêm cuộn giấy và đóng chặt nắp máy in rồi bấm Thử lại."
+        }
+      }
+    },
+    "transport": {
+      "BLUETOOTH": "Bluetooth",
+      "USB": "USB",
+      "BUILTIN": "Tích hợp"
     }
   },
   "refund": {

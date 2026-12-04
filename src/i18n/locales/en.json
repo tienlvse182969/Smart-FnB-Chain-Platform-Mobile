@@ -9,34 +9,35 @@
     "retry": "Retry"
   },
   "pager": {
-    "title": "Pager",
-    "label": "Pager number",
+    "title": "Table",
+    "label": "Table number",
     "placeholder": "1 – 999",
-    "hint": "Enter the number on the pager handed to the customer (optional).",
+    "hint": "Enter the customer's table number (optional).",
     "assign": "Assign",
     "change": "Change",
     "remove": "Remove",
     "save": "Save",
-    "short": "Pager #{{number}}",
-    "assigned": "Pager #{{number}} assigned",
-    "removed": "Pager removed",
+    "short": "Table #{{number}}",
+    "assigned": "Table #{{number}} assigned",
+    "removed": "Table number removed",
     "notify": "Called",
-    "notifyLong": "Mark pager as called",
+    "notifyLong": "Mark table as called",
     "notified": "Called at {{time}}",
-    "notifiedToast": "Pager #{{number}} marked as called",
-    "readyHint": "Order is ready — trigger the pager on its transmitter, then record it here.",
+    "notifiedToast": "Table #{{number}} marked as called",
+    "readyHint": "Order is ready — call the table, then record it here.",
     "errors": {
-      "range": "Pager number must be a whole number from 1 to 999.",
-      "taken": "Pager #{{number}} is already assigned to another open order.",
-      "notOpen": "Pagers can only be assigned to paid orders that are still open.",
-      "notReady": "Only ready orders still holding this pager can be marked as called.",
+      "range": "Table number must be a whole number from 1 to 999.",
+      "taken": "Table #{{number}} is already assigned to another open order.",
+      "notOpen": "Table numbers can only be assigned to paid orders that are still open.",
+      "notReady": "Only ready orders still holding this table number can be marked as called.",
       "notFound": "Order not found in your branch.",
-      "forbidden": "Your account cannot manage pagers.",
-      "generic": "Could not update the pager"
+      "forbidden": "Your account cannot manage table numbers.",
+      "generic": "Could not update the table number"
     }
   },
   "account": {
     "screenTitle": "Account",
+    "branch": "Branch {{name}}",
     "settingsSection": "Device settings",
     "logout": "Sign out",
     "privacyPolicy": "Privacy policy",
@@ -93,7 +94,7 @@
   },
   "nav": {
     "cashier": {
-      "pos": "Sales",
+      "pos": "POS",
       "orders": "Order history"
     },
     "barista": {
@@ -109,21 +110,31 @@
     "demoNote": "Demo build: not connected to a server; data only lives on this device."
   },
   "pos": {
-    "cartTitle": "Current order",
+    "cartTitle": "Cart",
     "cartCount": "{{count}} items",
+    "editLine": "Edit item",
+    "totalLabel": "Total",
+    "lineNotOnMenu": "This item is no longer on the menu and can't be edited.",
     "emptyCartTitle": "No items yet",
     "emptyCart": "Pick items on the left to add them to the order.",
     "emptyMenu": "This category has no items.",
-    "checkoutBtn": "Pay · {{total}}",
+    "checkoutBtn": "Pay",
+    "processing": "Processing…",
+    "viewCart": "View cart",
+    "addMore": "Add more",
+    "displayDisconnected": "Customer display disconnected",
+    "clearCartTitle": "Clear cart?",
+    "clearCartMessage": "All {{count}} items in the cart will be removed. Are you sure?",
+    "clearCartConfirm": "Clear cart",
     "errors": {
       "unavailable": "Some items or toppings just ran out: {{names}}. Remove them from the order and try again."
     },
     "allCategories": "All",
     "searchPlaceholder": "Search items…",
+    "newItem": "New",
     "noResultsTitle": "No items found",
     "noResultsHint": "Try another keyword or pick \"All\".",
-    "comboTab": "Combos",
-    "comboMore": "+{{count}} more"
+    "comboTab": "Combos"
   },
   "comboOptionsDialog": {
     "fixed": "Fixed in combo: {{value}}"
@@ -133,10 +144,12 @@
     "noteLabel": "Note for the kitchen & bar",
     "notePlaceholder": "e.g. less sweet, no onions…",
     "addBtn": "Add · {{total}}",
+    "updateBtn": "Update · {{total}}",
     "required": "Required",
     "maxHint": "Choose up to {{max}}",
     "soldOut": "Out",
-    "toppingTitle": "Toppings · up to {{max}}"
+    "toppingName": "Toppings",
+    "toppingHint": "Up to {{max}}"
   },
   "checkout": {
     "title": "Payment · Order #{{code}}",
@@ -155,13 +168,51 @@
     "startQr": "Create QR code",
     "paidTitle": "Payment successful",
     "callNumber": "Call number",
-    "printed": "Bill and number slip printed",
+    "printed": "Receipt printed",
     "newOrder": "New order",
     "expired": "The QR code expired and the order was cancelled.",
     "cancelled": "The order was cancelled.",
     "printFailedTitle": "Print failed",
     "printFailedHint": "The order is still paid and sent to the kitchen & bar. Check the printer, then reprint.",
-    "reprint": "Reprint"
+    "reprint": "Reprint",
+    "payTitle": "Payment {{code}}",
+    "totalCaps": "TOTAL DUE",
+    "tendered": "Cash received",
+    "suggestTender": "Enter {{amount}}",
+    "change": "Change",
+    "notEnough": "Cash received is less than the total.",
+    "confirmCashReceived": "Confirm cash received",
+    "waitingPayos": "Waiting for PayOS to confirm the payment…",
+    "lastChecked": "Last checked: {{time}}",
+    "sentToBar": "The order has been sent to the bar.",
+    "changeDue": "CHANGE DUE",
+    "tableLabel": "Table number",
+    "tableHint": "Enter the customer's table number to print it on the receipt, then tap Print receipt.",
+    "printBill": "Print receipt",
+    "printNoTable": "Print without table number",
+    "skipPrint": "Skip printing",
+    "printing": "Printing receipt…",
+    "printDone": "Receipt printed.",
+    "printSkipped": "Receipt printing skipped.",
+    "printerUnset": "No printer selected. Go to Account > Receipt printer to choose one.",
+    "printFailedNote": "{{error}} The payment is still recorded.",
+    "printFailedFallback": "Couldn't print the receipt",
+    "confirmSwitchTitle": "Switch to cash?",
+    "confirmSwitchBody": "The current QR code will be cancelled and can no longer be scanned. The order is kept so you can take cash.",
+    "confirmCancelTitle": "Cancel the order to edit it?",
+    "confirmCancelBody": "The pending QR code will be cancelled along with this order. The cart is kept so you can edit it.",
+    "keepQr": "Keep QR code",
+    "cancelQrUseCash": "Cancel QR, take cash",
+    "cancelOrder": "Cancel order",
+    "qrInvalid": "The order or QR code is no longer valid.",
+    "qrExpiredKeepCart": "The QR code expired. The cart is kept so you can place the order again.",
+    "qrExpiredRecreate": "The QR code is no longer valid. Go back and create a new payment.",
+    "needsManager": "This payment needs a manager to review it before the order goes to the kitchen & bar.",
+    "recheckFailed": "Couldn't check with PayOS",
+    "cancelFailed": "Couldn't cancel the order",
+    "cashFailed": "Couldn't record the payment",
+    "qrCreateFailed": "Couldn't create the QR code",
+    "qrCancelFailed": "Couldn't cancel the QR code"
   },
   "orders": {
     "title": "Order history",
@@ -170,13 +221,18 @@
     "dayToday": "Today",
     "dayYesterday": "Yesterday",
     "emptyTitle": "No orders yet",
-    "emptyHint": "Orders created on the Sales screen will show up here.",
+    "emptyHint": "Orders created on the POS screen will show up here.",
+    "searchPlaceholder": "Search by order number, table, order code…",
+    "searchEmptyTitle": "No matching orders",
+    "searchEmptyHintToday": "Try another keyword, or switch to the last 30 days.",
+    "searchEmptyHint": "Try another keyword or filter.",
     "orderCode": "Order #{{code}}",
     "detailTitle": "Order #{{code}}",
     "cashier": "Cashier",
+    "paidTime": "Paid at {{time}}",
     "method": "Method",
     "total": "Total",
-    "reprint": "Reprint bill and number slip",
+    "reprint": "Reprint receipt",
     "reprinted": "Reprinted (time {{count}})",
     "cancelledReason": "Reason: {{reason}}",
     "printFailedToast": "Print failed, check the printer",
@@ -210,9 +266,14 @@
     }
   },
   "receipt": {
-    "callNumberSlip": "Number slip",
-    "showToPickup": "Show this slip to pick up your order when the number is called.",
-    "scanToTrack": "Scan to be notified when your order is ready."
+    "tableNumber": "Table number",
+    "tendered": "Cash received",
+    "change": "Change",
+    "wifi": "WIFI",
+    "wifiName": "Name: {{name}}",
+    "wifiPassword": "Password: {{password}}",
+    "scanToReview": "Scan to review us",
+    "thanks": "Thank you!"
   },
   "baristaQueue": {
     "title": "Preparation queue",
@@ -233,6 +294,8 @@
     "readyCount": "{{count}} waiting for pickup",
     "readyEmpty": "No orders waiting for pickup.",
     "handOver": "Handed over",
+    "tableLabel": "Table",
+    "orderLabel": "Order",
     "outOfStockTitle": "Paid but out of stock — tell the manager",
     "outOfStockItem": "#{{call}} · {{name}}",
     "showMoreCups": "+{{count}} more servings",
@@ -249,7 +312,10 @@
     "filterAvailable": "Available ({{count}})",
     "filterUnavailable": "Unavailable ({{count}})",
     "noStatusMatch": "Nothing in this status",
+    "viewGrid": "Grid view",
+    "viewList": "List view",
     "chainDisabled": "Disabled by owner",
+    "discontinued": "Discontinued",
     "notAssigned": "Not assigned to branch",
     "noPortions": "No portions left",
     "loadFailed": "Could not load the menu",
@@ -274,6 +340,7 @@
     "replaceNote": "Pairing a new device removes the current one from this counter. Full revocation is done by the manager.",
     "pairedAt": "paired {{time}}",
     "disconnectedHint": "QR payments will show on this device so you can turn it to the customer.",
+    "disconnectedOnLogout": "The system disconnected the customer display",
     "simulateDisconnect": "Simulate: customer display offline",
     "simulateDisconnectHint": "Demo only — to try the QR flow while the customer display is offline (BR-47).",
     "status": {
@@ -309,14 +376,18 @@
   "printer": {
     "section": "Receipt printer",
     "none": "No printer selected",
-    "noneHint": "Pair the printer in Android Bluetooth settings, then select it here.",
+    "noneHint": "Select a paired Bluetooth printer, a USB printer or the printer built into the POS device.",
     "choose": "Select printer",
     "change": "Change printer",
-    "pickTitle": "Select a paired printer",
-    "pickEmpty": "No paired devices yet. Pair the printer in Android Bluetooth settings first (PIN is usually 0000 or 1234).",
+    "pickTitle": "Select a printer",
+    "pickEmpty": {
+      "BLUETOOTH": "No paired devices yet. Pair the printer in Android Bluetooth settings first (PIN is usually 0000 or 1234).",
+      "USB": "No USB printer found. Connect the printer to the POS device with a USB cable (use an OTG cable if needed), turn it on and select again.",
+      "BUILTIN": "This device has no supported built-in printer (Sunmi POS devices are supported)."
+    },
     "testPrint": "Test print",
     "testPrinted": "Test page sent.",
-    "loadFailed": "Could not read the Bluetooth device list.",
+    "loadFailed": "Could not read the printer list.",
     "remove": "Remove",
     "printMode": "Receipt print mode",
     "modeImage": "Image (diacritics)",
@@ -328,13 +399,13 @@
       "NOT_CONFIGURED": {
         "title": "No printer selected",
         "tips": {
-          "0": "Go to Account > Receipt printer and pick a paired Bluetooth printer."
+          "0": "Go to Account > Receipt printer and pick a printer (Bluetooth, USB or built-in)."
         }
       },
       "UNSUPPORTED": {
         "title": "This device cannot print",
         "tips": {
-          "0": "Bluetooth printing only works on Android with a development build (not Expo Go)."
+          "0": "Bluetooth, USB and built-in printing only work on Android with a development build (not Expo Go)."
         }
       },
       "NO_PERMISSION": {
@@ -354,7 +425,7 @@
         "tips": {
           "0": "The printer is powered on and close to the POS device.",
           "1": "The printer has paper, the cover is closed and there is no paper jam.",
-          "2": "The printer is paired in Bluetooth settings and not connected to another device.",
+          "2": "A Bluetooth printer is paired and not connected to another device; a USB printer is firmly plugged in.",
           "3": "Turn the printer off and on again if it still fails."
         }
       },
@@ -366,7 +437,32 @@
           "2": "Tap Try again once it is sorted."
         }
       },
-      "orderPaid": "The payment is still recorded. You can reprint any time from Order history."
+      "orderPaid": "The payment is still recorded. You can reprint any time from Order history.",
+      "USB_PERMISSION": {
+        "title": "USB printer permission needed",
+        "tips": {
+          "0": "When the system dialog appears, choose Allow so the app can use the USB printer.",
+          "1": "Unplug and re-plug the USB cable, then tap Try again."
+        }
+      },
+      "DEVICE_NOT_FOUND": {
+        "title": "Printer not found",
+        "tips": {
+          "0": "The USB printer is firmly plugged in and powered on.",
+          "1": "Go to Account > Receipt printer and select the printer again if you changed printer or port."
+        }
+      },
+      "PAPER_OUT": {
+        "title": "Printer is out of paper or open",
+        "tips": {
+          "0": "Load a new paper roll and close the printer cover, then tap Try again."
+        }
+      }
+    },
+    "transport": {
+      "BLUETOOTH": "Bluetooth",
+      "USB": "USB",
+      "BUILTIN": "Built-in"
     }
   },
   "refund": {

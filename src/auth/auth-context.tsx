@@ -3,7 +3,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { login as loginRequest, logout as logoutRequest, me } from '@/src/services/auth-api';
 import type { AuthUser } from '@/src/services/auth-types';
 import { disconnectCustomerDisplay } from '@/src/services/customer-display-realtime';
+import { disconnectStationDisplay } from '@/src/services/display-pairing-api';
 import { clearTokens, getTokens, saveTokens } from '@/src/services/token-storage';
+import { savedStationId } from '@/src/stations/station-storage';
 import { loadRecentAccounts } from './recent-accounts';
 
 /** Họ tên nhân viên từ phản hồi đăng nhập; rỗng nếu backend không gửi. */
@@ -19,7 +21,8 @@ type AuthContextValue = {
   displayName: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
-  logout: () => Promise<void>;
+  /** `displayDisconnected` = màn hình khách của quầy vừa bị ngắt theo (thu ngân đăng xuất) */
+  logout: () => Promise<{ displayDisconnected: boolean }>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -61,12 +64,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     const tokens = await getTokens();
+    // thu ngân rời quầy → ngắt luôn màn hình khách của quầy; phải gọi trước khi thu hồi token đăng nhập.
+    // Lỗi (mất mạng, server cũ chưa có API) thì vẫn cho đăng xuất bình thường.
+    const branchId = user?.employee?.branchId;
+    let displayDisconnected = false;
+    if (tokens && user?.role === 'CASHIER' && branchId) {
+      const stationId = await savedStationId(branchId).catch(() => null);
+      if (stationId) displayDisconnected = await disconnectStationDisplay(stationId).catch(() => false);
+    }
     if (tokens) await logoutRequest(tokens.refreshToken).catch(() => undefined);
     disconnectCustomerDisplay();
     await clearTokens();
     setUser(null);
     setDisplayName(null);
-  }, []);
+    return { displayDisconnected };
+  }, [user]);
 
   const value = useMemo(
     () => ({ user, displayName, loading, login, logout }),

@@ -20,7 +20,16 @@ import { Icon, type IconName } from './icon';
 import { Txt } from './txt';
 import { useKeyboardHeight } from './use-keyboard';
 
-type ModalAction = { text: string; onPress: () => void; primary?: boolean; disabled?: boolean; loading?: boolean };
+type ModalAction = {
+  text: string;
+  onPress: () => void;
+  primary?: boolean;
+  /** Nút không viền (hành động phụ). */
+  plain?: boolean;
+  icon?: IconName;
+  disabled?: boolean;
+  loading?: boolean;
+};
 
 /** Độ nhoè của nền kính (dp trên màn hình / px blur trên web). */
 const GLASS_BLUR = 26;
@@ -45,7 +54,10 @@ export function AppModal({
   visible,
   title,
   icon,
+  titleLeading,
+  subtitle,
   onClose,
+  onExited,
   children,
   actions,
   maxWidth = 460,
@@ -53,7 +65,20 @@ export function AppModal({
   visible: boolean;
   title: string;
   icon?: IconName;
+  /** Nội dung nằm bên trái tiêu đề (vd. ảnh món); có thì tiêu đề căn trái và bỏ `icon`. */
+  titleLeading?: ReactNode;
+  /**
+   * Dòng phụ dưới tiêu đề; chỉ hiện khi có `titleLeading`. Chuỗi (vd. mô tả món) hiện chữ nhỏ mờ; truyền
+   * phần tử để tự dựng (vd. badge trạng thái đơn).
+   */
+  subtitle?: ReactNode;
   onClose: () => void;
+  /**
+   * Gọi khi hiệu ứng đóng chạy xong và modal đã gỡ khỏi cây. Muốn mở modal khác ngay sau modal này thì
+   * mở ở đây (đừng đoán bằng setTimeout): modal mới chụp màn hình làm nền kính lúc mở, chụp khi modal cũ
+   * còn đang gỡ dễ lỗi/quá giờ → modal mới mất blur, nhìn xuyên ra sau.
+   */
+  onExited?: () => void;
   children: ReactNode;
   actions?: ModalAction[];
   maxWidth?: number;
@@ -74,6 +99,8 @@ export function AppModal({
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
 
   // Mở: chụp màn hình phía sau TRƯỚC khi dialog xuất hiện (nếu không ảnh chụp sẽ dính chính dialog).
   // Mở lại khi đang chạy hiệu ứng đóng thì giữ ảnh cũ.
@@ -97,7 +124,10 @@ export function AppModal({
       return;
     }
     progress.value = withTiming(0, { duration: EXIT_MS, easing: Easing.in(Easing.quad) });
-    const timer = setTimeout(() => setMounted(false), EXIT_MS);
+    const timer = setTimeout(() => {
+      setMounted(false);
+      onExitedRef.current?.();
+    }, EXIT_MS);
     return () => clearTimeout(timer);
   }, [visible, mounted, progress]);
 
@@ -143,14 +173,37 @@ export function AppModal({
           <Animated.View onLayout={onDialogLayout} style={[styles.dialog, { width: dialogWidth }, dialogStyle]}>
             <GlassLayer frame={frame} backdrop={backdrop} blur={GLASS_BLUR} veil={GLASS_VEIL} />
             <View style={styles.body}>
-              {icon ? (
-                <View style={styles.icon}>
-                  <Icon name={icon} size={32} />
+              {titleLeading ? (
+                // vd. ảnh món bên trái, tên bên phải (căn trái thay vì căn giữa)
+                <View style={styles.titleRow}>
+                  {titleLeading}
+                  <View style={styles.titleText}>
+                    <Txt variant="h2" style={styles.titleBeside}>
+                      {title}
+                    </Txt>
+                    {typeof subtitle === 'string' ? (
+                      subtitle ? (
+                        <Txt variant="caption" muted numberOfLines={3}>
+                          {subtitle}
+                        </Txt>
+                      ) : null
+                    ) : (
+                      subtitle
+                    )}
+                  </View>
                 </View>
-              ) : null}
-              <Txt variant="h2" style={styles.title}>
-                {title}
-              </Txt>
+              ) : (
+                <>
+                  {icon ? (
+                    <View style={styles.icon}>
+                      <Icon name={icon} size={32} />
+                    </View>
+                  ) : null}
+                  <Txt variant="h2" style={styles.title}>
+                    {title}
+                  </Txt>
+                </>
+              )}
               <View style={styles.content}>{children}</View>
               {actions && actions.length > 0 ? (
                 <View style={styles.actions}>
@@ -158,10 +211,11 @@ export function AppModal({
                     <Btn
                       key={a.text}
                       label={a.text}
+                      icon={a.icon}
                       onPress={a.onPress}
                       disabled={a.disabled}
                       loading={a.loading}
-                      variant={a.primary ? 'primary' : 'ghost'}
+                      variant={a.primary ? 'primary' : a.plain ? 'plain' : 'ghost'}
                     />
                   ))}
                 </View>
@@ -188,6 +242,10 @@ const styles = StyleSheet.create({
   body: { flexShrink: 1, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 20 },
   icon: { alignItems: 'center', marginBottom: 10 },
   title: { marginBottom: 12, textAlign: 'center', fontFamily: fontFamily.semibold },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  // tiêu đề cạnh ảnh (tên món / combo): to hơn h2 để nổi hơn tên thành phần bên dưới
+  titleText: { flex: 1, gap: 2 },
+  titleBeside: { fontFamily: fontFamily.bold, fontSize: 24, lineHeight: 30 },
   content: { flexShrink: 1, gap: 10 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
 });

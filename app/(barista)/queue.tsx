@@ -1,17 +1,28 @@
 import { toast } from '@/src/components/ui/toast';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  // Image của React Native, không dùng expo-image — xem lý do ở MenuItemCard (blur của AppModal).
+  Image,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BatchCard } from '@/src/components/barista/batch-card';
+import { BatchCard, WAIT_LEVEL_COLOR } from '@/src/components/barista/batch-card';
 import { EmptyState } from '@/src/components/empty-state';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { SplitPanelLayout } from '@/src/components/split-panel-layout';
 import { Icon } from '@/src/components/ui/icon';
-import { Pill } from '@/src/components/ui/pill';
 import { Txt } from '@/src/components/ui/txt';
+import { waitLevelOf } from '@/src/data/batching';
 import { clockAt, durationSince } from '@/src/data/format';
+import { serverNow } from '@/src/data/server-clock';
 import { useStore } from '@/src/data/store';
 import type { Batch } from '@/src/data/types';
 import { useNow } from '@/src/data/use-now';
@@ -22,8 +33,6 @@ import { notifyPager, pagerErrorMessage } from '@/src/services/pager-api';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 
-type KindFilter = 'all' | 'drink' | 'food';
-
 const GRID_GAP = 12;
 const GRID_PADDING = 12;
 /** Độ rộng mong muốn tối thiểu của một thẻ mẻ (dùng để tính thêm cột trên màn rất rộng). */
@@ -32,13 +41,15 @@ const MIN_CARD_WIDTH = 320;
 /**
  * Màn hình pha chế (BA-01, BA-02): hàng đợi đã gom mẻ theo mục 8, cột "Sẵn sàng nhận" để bấm
  * Đã giao khi khách đưa phiếu số. Không có bàn/phiếu theo bàn — trả trước, nhận theo số.
- * Màn rộng dùng chung bố cục với màn Bán hàng: lưới mẻ bên trái, cột Sẵn sàng nhận bên phải.
+ * Dùng chung bố cục với màn Bán hàng: lưới mẻ bên trái, cột Sẵn sàng nhận luôn bên phải (cả khi xoay dọc).
  */
 export default function BaristaQueueScreen() {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
-  const now = useNow(15_000);
+  // useNow chỉ để vẽ lại mỗi 15 giây; số phút chờ tính theo giờ server đã bù độ lệch đồng hồ tablet.
+  useNow(15_000);
+  const now = serverNow();
   const { state, replaceMenu } = useStore();
   const [batches, setBatches] = useState<Batch[]>([]);
   /** đã tải hàng đợi thành công ít nhất một lần — trước đó chưa so được món mới */
@@ -48,7 +59,6 @@ export default function BaristaQueueScreen() {
   /** Thao tác đang gửi (để hiện vòng quay đúng nút): `<batchKey>:start|all|<lineId>` hoặc `deliver:<orderId>`. */
   const [pending, setPending] = useState<string | null>(null);
   const working = pending !== null;
-  const [kind, setKind] = useState<KindFilter>('all');
   const [queueWidth, setQueueWidth] = useState(0);
 
   const refresh = useCallback(async (showLoader = false) => {
@@ -65,6 +75,25 @@ export default function BaristaQueueScreen() {
       setLoading(false);
     }
   }, [replaceMenu]);
+
+  /** Kéo xuống để làm mới (cả lưới mẻ lẫn cột Sẵn sàng nhận), ngoài vòng tự tải 5 giây. */
+  const [refreshing, setRefreshing] = useState(false);
+  const pullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={() => void pullRefresh()}
+      tintColor={theme.brand_primary}
+      colors={[theme.brand_primary]}
+    />
+  );
 
   useEffect(() => {
     void refresh(true);
@@ -112,14 +141,7 @@ export default function BaristaQueueScreen() {
     });
 
   const wide = width >= 900;
-  const kindOf = (categoryId: string) => state.categories.find((c) => c.id === categoryId)?.kind;
-
-  const shown = useMemo(
-    () => batches.filter((b) => kind === 'all' || kindOf(b.categoryId) === kind),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [batches, kind, state.categories],
-  );
-  const cups = shown.reduce((s, b) => s + b.cupCount, 0);
+  const cups = batches.reduce((s, b) => s + b.cupCount, 0);
   // ảnh món cho thẻ mẻ — menu đã được tải cùng hàng đợi
   const imageByMenuItem = useMemo(
     () => new Map(state.menu.filter((m) => m.image).map((m) => [m.id, m.image])),
@@ -128,57 +150,102 @@ export default function BaristaQueueScreen() {
 
   // Số cột theo độ rộng thật của phần hàng đợi (như lưới món của POS); thứ tự FIFO đọc theo hàng ngang.
   const inner = Math.max(0, queueWidth - GRID_PADDING * 2);
-  // Màn rộng (có cột Sẵn sàng nhận) luôn tối thiểu 2 cột để giữ dạng lưới; màn hẹp mới được về 1 cột.
+  // Màn rộng luôn tối thiểu 2 cột để giữ dạng lưới; màn hẹp (vd. tablet dọc, phần lưới chỉ còn ~1 thẻ) được về 1 cột.
   const fit = Math.floor((inner + GRID_GAP) / (MIN_CARD_WIDTH + GRID_GAP));
   const columns = Math.min(3, Math.max(wide ? 2 : 1, fit));
   const cardWidth = (inner - GRID_GAP * (columns - 1)) / columns;
 
-  const readyRow = (o: ReadyCounterOrder) => (
-    <View key={o.id} style={[styles.readyRow, { borderBottomColor: theme.border_color_thin }]}>
-      <View style={styles.readyTop}>
-        <View style={[styles.readyCall, { borderColor: theme.border_color_base }]}>
-          <Txt style={styles.readyNumber}>{String(o.callNumber ?? 0).padStart(3, '0')}</Txt>
-        </View>
-        <View style={styles.readyMeta}>
-          <Txt variant="caption" muted numberOfLines={1}>
-            {o.readyAt ? t('baristaQueue.waited', { duration: durationSince(o.readyAt) }) : ''}
-          </Txt>
-          {o.pagerNumber != null ? (
-            <View style={styles.pagerRow}>
-              <Icon name="pager" size={13} />
-              <Txt variant="caption" style={styles.pagerLabel}>
-                {t('pager.short', { number: o.pagerNumber })}
-              </Txt>
-              {o.pagerNotifiedAt ? (
-                <Txt variant="tiny" muted>
-                  {t('pager.notified', { time: clockAt(o.pagerNotifiedAt) })}
-                </Txt>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      </View>
-      <Txt variant="body" numberOfLines={3}>
-        {o.items.map((item) => `${item.quantity}× ${item.itemName}`).join(', ')}
-      </Txt>
-      <Pressable
-        disabled={working}
-        onPress={() => void handOver(o)}
-        style={({ pressed }) => [
-          styles.handOverBtn,
-          { backgroundColor: theme.brand_primary },
-          working && pending !== `deliver:${o.id}` && styles.btnDisabled,
-          pressed && { opacity: 0.7 },
-        ]}>
-        {pending === `deliver:${o.id}` ? (
-          <ActivityIndicator size="small" color={theme.brand_on_primary} />
-        ) : (
-          <Icon name="served" size={18} color={theme.brand_on_primary} />
-        )}
-        <Txt style={[styles.handOverText, { color: theme.brand_on_primary }]}>{t('baristaQueue.handOver')}</Txt>
-      </Pressable>
-    </View>
+  // Ảnh cho từng món trong đơn chờ nhận: theo menuItemId nếu backend có trả, không thì dò theo tên món.
+  const imageByName = useMemo(
+    () => new Map(state.menu.filter((m) => m.image).map((m) => [m.name.trim().toLowerCase(), m.image])),
+    [state.menu],
   );
+  const readyItemImage = (item: ReadyCounterOrder['items'][number]) =>
+    (item.menuItemId ? imageByMenuItem.get(item.menuItemId) : undefined) ??
+    imageByName.get(item.itemName.trim().toLowerCase());
+
+  const readyRow = (o: ReadyCounterOrder) => {
+    // Ô lớn bên trái là số bàn để gọi khách; đơn chưa gán bàn mới hiện số đơn để còn nhận diện được.
+    const hasTable = o.pagerNumber != null;
+    // Khách chờ lấy đồ lâu → vàng (từ 5 phút) / đỏ (quá 10 phút), cùng ngưỡng và màu với thẻ mẻ.
+    const level = o.readyAt ? WAIT_LEVEL_COLOR[waitLevelOf(o.readyAt, now)] : undefined;
+    return (
+      <View key={o.id} style={[styles.readyRow, { borderBottomColor: theme.border_color_thin }]}>
+        <View style={styles.readyTop}>
+          <View
+            style={[
+              styles.readyCall,
+              { borderColor: level?.border ?? theme.border_color_base },
+              level ? { borderWidth: 2, backgroundColor: level.bg } : null,
+            ]}>
+            <Txt variant="tiny" muted style={styles.readyCallLabel}>
+              {hasTable ? t('baristaQueue.tableLabel') : t('baristaQueue.orderLabel')}
+            </Txt>
+            <Txt style={styles.readyNumber}>
+              {hasTable ? String(o.pagerNumber) : String(o.callNumber ?? 0).padStart(3, '0')}
+            </Txt>
+          </View>
+          <View style={styles.readyMeta}>
+            {/* cùng cỡ chữ đậm và nền màu với "Chờ …" trên thẻ mẻ bên trái */}
+            {o.readyAt ? (
+              <View style={[styles.readyWaitBadge, level ? { backgroundColor: level.bg } : null]}>
+                <Txt style={[styles.readyWait, level ? { color: level.border } : null]} numberOfLines={1}>
+                  {t('baristaQueue.waited', { duration: durationSince(o.readyAt, now) })}
+                </Txt>
+              </View>
+            ) : null}
+            {o.pagerNotifiedAt ? (
+              <Txt variant="tiny" muted numberOfLines={1}>
+                {t('pager.notified', { time: clockAt(o.pagerNotifiedAt) })}
+              </Txt>
+            ) : null}
+          </View>
+        </View>
+        <View style={styles.readyItems}>
+          {o.items.map((item) => {
+            const image = readyItemImage(item);
+            return (
+              <View key={item.id} style={styles.readyItem}>
+                {image ? (
+                  <Image
+                    source={{ uri: image }}
+                    style={[styles.readyThumb, { backgroundColor: theme.fill_body }]}
+                    resizeMode="cover"
+                    resizeMethod="resize"
+                    fadeDuration={150}
+                  />
+                ) : (
+                  <View style={[styles.readyThumb, styles.readyThumbPlaceholder, { backgroundColor: theme.fill_body }]}>
+                    <Icon name="brand" size={20} color={theme.color_text_caption} strokeWidth={1.4} />
+                  </View>
+                )}
+                <Txt variant="body" style={styles.readyItemName} numberOfLines={2}>
+                  {item.itemName}
+                </Txt>
+                <Txt style={styles.readyItemQty}>×{item.quantity}</Txt>
+              </View>
+            );
+          })}
+        </View>
+        <Pressable
+          disabled={working}
+          onPress={() => void handOver(o)}
+          style={({ pressed }) => [
+            styles.handOverBtn,
+            { backgroundColor: theme.brand_primary },
+            working && pending !== `deliver:${o.id}` && styles.btnDisabled,
+            pressed && { opacity: 0.7 },
+          ]}>
+          {pending === `deliver:${o.id}` ? (
+            <ActivityIndicator size="small" color={theme.brand_on_primary} />
+          ) : (
+            <Icon name="served" size={18} color={theme.brand_on_primary} />
+          )}
+          <Txt style={[styles.handOverText, { color: theme.brand_on_primary }]}>{t('baristaQueue.handOver')}</Txt>
+        </Pressable>
+      </View>
+    );
+  };
 
   const readyHeader = (
     <View style={styles.readyHead}>
@@ -194,7 +261,7 @@ export default function BaristaQueueScreen() {
     </View>
   );
 
-  // Màn rộng: cột phải cao hết màn hình, danh sách cuộn riêng (giống giỏ hàng của POS).
+  // Cột phải cao hết màn hình, danh sách cuộn riêng (giống giỏ hàng của POS).
   const readyPanel = (
     <>
       {readyHeader}
@@ -209,39 +276,20 @@ export default function BaristaQueueScreen() {
           data={readyOrders}
           keyExtractor={(o) => o.id}
           contentContainerStyle={styles.readyListContent}
+          refreshControl={refreshControl}
           renderItem={({ item }) => readyRow(item)}
         />
       )}
     </>
   );
 
-  // Màn hẹp / dọc: không đủ chỗ chia đôi → Sẵn sàng nhận là một khối dưới lưới.
-  const readyCard = (
-    <View
-      style={[styles.readyCard, { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin }]}>
-      {readyHeader}
-      {readyOrders.length === 0 ? (
-        <Txt variant="body" muted style={styles.readyCardEmpty}>
-          {t('baristaQueue.readyEmpty')}
-        </Txt>
-      ) : (
-        <View style={styles.readyListContent}>{readyOrders.map(readyRow)}</View>
-      )}
-    </View>
-  );
-
   const queueSide = (
-    <View style={styles.queueSide} onLayout={wide ? undefined : (e) => setQueueWidth(e.nativeEvent.layout.width)}>
+    <View style={styles.queueSide}>
       <View style={styles.headerWrap}>
         <ScreenHeader
           title={t('baristaQueue.title')}
-          subtitle={t('baristaQueue.subtitle', { batches: shown.length, cups })}
+          subtitle={t('baristaQueue.subtitle', { batches: batches.length, cups })}
         />
-        <View style={styles.filterRow}>
-          <Pill label={t('baristaQueue.filterAll')} selected={kind === 'all'} onPress={() => setKind('all')} />
-          <Pill label={t('baristaQueue.filterDrink')} selected={kind === 'drink'} onPress={() => setKind('drink')} />
-          <Pill label={t('baristaQueue.filterFood')} selected={kind === 'food'} onPress={() => setKind('food')} />
-        </View>
       </View>
 
       {loading ? <ActivityIndicator color={theme.brand_primary} style={styles.loader} /> : null}
@@ -250,15 +298,15 @@ export default function BaristaQueueScreen() {
         <FlatList
           key={`cols-${columns}`}
           style={styles.list}
-          data={shown}
+          data={batches}
           numColumns={columns}
           keyExtractor={(b) => b.key}
           contentContainerStyle={styles.grid}
           columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
+          refreshControl={refreshControl}
           ListEmptyComponent={
             <EmptyState icon="bellOff" title={t('baristaQueue.emptyTitle')} hint={t('baristaQueue.emptyHint')} />
           }
-          ListFooterComponent={wide ? null : readyCard}
           renderItem={({ item }) => (
             <View style={{ width: cardWidth }}>
               <BatchCard
@@ -281,13 +329,10 @@ export default function BaristaQueueScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'right', 'bottom']}>
-      {wide ? (
-        <SplitPanelLayout onMainWidth={setQueueWidth} panel={readyPanel}>
-          {queueSide}
-        </SplitPanelLayout>
-      ) : (
-        queueSide
-      )}
+      {/* Cột Sẵn sàng nhận luôn nằm bên phải, kể cả khi tablet xoay dọc (giống giỏ hàng của POS). */}
+      <SplitPanelLayout onMainWidth={setQueueWidth} panel={readyPanel}>
+        {queueSide}
+      </SplitPanelLayout>
     </SafeAreaView>
   );
 }
@@ -296,7 +341,6 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   queueSide: { flex: 1 },
   headerWrap: { paddingHorizontal: GRID_PADDING, paddingTop: 16 },
-  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   loader: { paddingVertical: 8 },
   list: { flex: 1 },
   grid: { gap: GRID_GAP, padding: GRID_PADDING, paddingBottom: 24 },
@@ -309,8 +353,6 @@ const styles = StyleSheet.create({
   readyEmpty: { flex: 1, justifyContent: 'center' },
   readyList: { flex: 1 },
   readyListContent: { paddingHorizontal: 14, paddingBottom: 14 },
-  readyCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, marginTop: 4 },
-  readyCardEmpty: { paddingHorizontal: 14, paddingBottom: 14 },
   readyRow: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
   readyTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   readyCall: {
@@ -322,10 +364,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  readyNumber: { fontFamily: fontFamily.black, fontSize: 22, lineHeight: 28 },
+  readyCallLabel: { textTransform: 'uppercase', lineHeight: 14 },
+  readyNumber: { fontFamily: fontFamily.black, fontSize: 22, lineHeight: 26 },
   readyMeta: { flex: 1, gap: 2 },
-  pagerRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  pagerLabel: { fontFamily: fontFamily.bold },
+  // lệch trái 6 = phần đệm của nền màu, để chữ "Chờ" vẫn thẳng hàng với dòng "Đã gọi lúc" khi chưa có màu
+  readyWaitBadge: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, marginLeft: -6 },
+  readyWait: { fontFamily: fontFamily.bold, fontSize: 13, lineHeight: 18 },
+  readyItems: { gap: 8 },
+  readyItem: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  readyThumb: { width: 44, height: 44, borderRadius: 6 },
+  readyThumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  readyItemName: { flex: 1 },
+  readyItemQty: { fontFamily: fontFamily.bold, fontSize: 15 },
   handOverBtn: {
     minHeight: 48,
     borderRadius: 8,

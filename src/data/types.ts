@@ -99,6 +99,8 @@ export type MenuCombo = {
 export type MenuItem = {
   id: string;
   name: string;
+  /** mô tả món do Owner nhập; hiện dưới tên món trong hộp chọn tuỳ chọn */
+  description?: string;
   categoryId: string;
   price: number;
   /** Topping bán kèm món (rỗng nếu món không có topping). */
@@ -126,6 +128,8 @@ export type MenuItem = {
   options: MenuOptionGroup[];
   /** false = món pha/làm riêng từng phần (sinh tố xay, bánh mì kẹp…), mỗi dòng là một mẻ (mục 8.3) */
   batchable: boolean;
+  /** Thời điểm tạo món (ISO, `menu_items.created_at`); dùng để gắn badge "Mới". */
+  createdAt?: string;
 };
 
 export type MenuCategory = {
@@ -166,6 +170,8 @@ export type OrderLine = {
   status: LineStatus;
   /** Dòng con của combo; chỉ hoàn tiền được cả combo (dòng gốc), không hoàn lẻ món con. */
   parentId?: string;
+  /** Combo của dòng gốc (dòng combo không có `menuItemId`) — để tra ảnh combo. */
+  comboId?: string;
   /** Thành tiền của dòng do backend chốt (đã trừ giảm giá), dùng để tính tiền hoàn. */
   lineTotal?: number;
   /** Lý do huỷ dòng (vd. khi thu ngân hoàn tiền món này). */
@@ -244,6 +250,8 @@ export type OrderRefundRef = { id: string; amount?: number; at?: string };
 export type BatchEntry = {
   orderId: string;
   callNumber: number;
+  /** số bàn khách đã gán cho đơn — thẻ mẻ hiện số này thay số gọi khi có */
+  tableNumber?: number;
   paidAt: string;
   line: OrderLine;
 };

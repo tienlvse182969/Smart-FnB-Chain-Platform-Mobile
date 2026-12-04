@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { useAuth } from '@/src/auth/auth-context';
 import { listStations, type PosStation } from '@/src/services/stations-api';
+import { stationStorageKey } from './station-storage';
 
 type StationContextValue = {
   stations: PosStation[];
@@ -15,7 +16,7 @@ type StationContextValue = {
 };
 
 const StationContext = createContext<StationContextValue | null>(null);
-const storageKey = (branchId: string) => `smartfnb.station.${branchId}`;
+const storageKey = stationStorageKey;
 
 export function StationProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();

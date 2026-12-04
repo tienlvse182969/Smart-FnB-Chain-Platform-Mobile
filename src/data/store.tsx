@@ -84,6 +84,7 @@ type Action =
   | { type: 'checkOut' }
   | { type: 'addCartLine'; line: CartLine }
   | { type: 'setCartQty'; key: string; qty: number }
+  | { type: 'updateCartLine'; key: string; line: Omit<CartLine, 'key'> }
   | { type: 'removeCartLine'; key: string }
   | { type: 'decrementMenuItem'; menuItemId: string }
   | { type: 'clearCart' }
@@ -215,6 +216,12 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         cart: state.cart.map((l) => (l.key === action.key ? { ...l, qty: action.qty } : l)),
+      };
+    case 'updateCartLine':
+      // giữ nguyên `key` và vị trí trong giỏ, chỉ thay nội dung dòng
+      return {
+        ...state,
+        cart: state.cart.map((l) => (l.key === action.key ? { ...action.line, key: l.key } : l)),
       };
     case 'removeCartLine':
       return { ...state, cart: state.cart.filter((l) => l.key !== action.key) };
@@ -447,6 +454,8 @@ type StoreValue = {
   checkOut: () => void;
   addCartLine: (line: Omit<CartLine, 'key'>) => void;
   setCartQty: (key: string, qty: number) => void;
+  /** Sửa lại một dòng trong giỏ (tuỳ chọn, topping, số lượng, ghi chú), giữ nguyên vị trí. */
+  updateCartLine: (key: string, line: Omit<CartLine, 'key'>) => void;
   removeCartLine: (key: string) => void;
   decrementMenuItem: (menuItemId: string) => void;
   clearCart: () => void;
@@ -560,6 +569,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addCartLine: (line) =>
         dispatch({ type: 'addCartLine', line: { ...line, key: rid('c') } }),
       setCartQty: (key, qty) => dispatch({ type: 'setCartQty', key, qty }),
+      updateCartLine: (key, line) => dispatch({ type: 'updateCartLine', key, line }),
       removeCartLine: (key) => dispatch({ type: 'removeCartLine', key }),
       decrementMenuItem: (menuItemId) => dispatch({ type: 'decrementMenuItem', menuItemId }),
       clearCart: () => dispatch({ type: 'clearCart' }),

@@ -59,8 +59,10 @@ type ApiBranchMenuItem = {
     price: string;
     imageUrl: string | null;
     allowBatching?: boolean;
+    description?: string | null;
     isActive: boolean;
     isAvailable: boolean;
+    createdAt?: string;
     category: { id: string; name: string };
     optionGroups: ApiOptionGroupLink[];
     maxExtras?: number;
@@ -239,6 +241,7 @@ async function loadMenu(path: '/cashier/context' | '/barista/context'): Promise<
     return {
       id: menuItem.id,
       name: menuItem.name,
+      description: menuItem.description?.trim() || undefined,
       categoryId: menuItem.category.id,
       price: Number(menuItem.price),
       available: effectiveAvailable,
@@ -259,6 +262,7 @@ async function loadMenu(path: '/cashier/context' | '/barista/context'): Promise<
       ),
       image: absoluteAssetUrl(menuItem.imageUrl) ?? '',
       batchable: menuItem.allowBatching ?? true,
+      createdAt: menuItem.createdAt,
       maxExtras: menuItem.maxExtras ?? 0,
       extras: (menuItem.extras ?? [])
         .filter((e) => e.isActive)
@@ -294,13 +298,23 @@ async function loadMenu(path: '/cashier/context' | '/barista/context'): Promise<
       })),
     } satisfies MenuItem;
   });
+  const combos = (data.combos ?? []).map(mapCombo);
+  menuImageCache.clear();
+  for (const item of [...menu, ...combos]) if (item.image) menuImageCache.set(item.id, item.image);
   return {
     branch: data.branch,
     categories: [...categoryMap.values()],
     menu,
-    combos: (data.combos ?? []).map(mapCombo),
+    combos,
   };
 }
+
+/**
+ * Ảnh món / combo theo id, ghi lại mỗi lần tải menu POS. Lịch sử đơn không kèm ảnh nên chi tiết đơn tra ở đây
+ * (POS luôn tải menu khi thu ngân vào ca, kể cả đồng bộ ngầm).
+ */
+const menuImageCache = new Map<string, string>();
+export const cachedMenuImage = (id: string) => menuImageCache.get(id);
 
 export const loadCashierMenu = () => loadMenu('/cashier/context');
 export const loadBaristaMenu = () => loadMenu('/barista/context');
@@ -416,6 +430,8 @@ type ApiHistoryOrder = {
     totalPrice?: string;
     /** Khác null khi là món con của combo. */
     parentId?: string | null;
+    /** Khác null khi là dòng combo (dòng gốc). */
+    comboId?: string | null;
     status: string;
     cancellationReason?: string | null;
     selectedOptions: unknown;
@@ -457,7 +473,8 @@ export type OrderReceipt = {
   callNumber: number | null;
   paidAt: string | null;
   currency: string;
-  seller: { name: string; branchName: string; address: string | null; phone: string | null };
+  /** `logoUrl`: logo nhận diện của chuỗi (đường dẫn tương đối `/uploads/...` hoặc URL), in trên tên quán. */
+  seller: { name: string; branchName: string; address: string | null; phone: string | null; logoUrl?: string | null };
   cashier: string | null;
   items: {
     id: string;
@@ -476,8 +493,21 @@ export type OrderReceipt = {
     tenderedAmount: string | null;
     changeAmount: string | null;
   } | null;
-  tracking: { url: string } | null;
+  /** Số bàn thu ngân gán trước khi in; phiếu in số này ở đầu (thay cho số gọi). */
+  tableNumber: number | null;
+  /** Phần Store Manager tuỳ biến ở cuối phiếu (BM-08); trường `null` thì không in dòng đó. */
+  footer: ReceiptFooter;
 };
+
+export type ReceiptFooter = {
+  wifiName: string | null;
+  wifiPassword: string | null;
+  /** Link đánh giá Google Maps, in thành mã QR. */
+  reviewUrl: string | null;
+  note: string | null;
+};
+
+export const EMPTY_RECEIPT_FOOTER: ReceiptFooter = { wifiName: null, wifiPassword: null, reviewUrl: null, note: null };
 
 function mapHistoryStatus(order: ApiHistoryOrder): OrderStatus {
   switch (order.status) {
@@ -560,6 +590,7 @@ function mapHistoryOrder(order: ApiHistoryOrder): HistoryOrder {
         note: item.specialInstructions ?? undefined,
         status: mapHistoryLineStatus(item.status),
         parentId: item.parentId ?? undefined,
+        comboId: item.comboId ?? undefined,
         lineTotal: lineTotalOf(item),
         cancelledReason: item.cancellationReason ?? undefined,
       };

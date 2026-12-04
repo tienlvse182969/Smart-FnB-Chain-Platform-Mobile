@@ -1,6 +1,7 @@
 import { toast } from '@/src/components/ui/toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import QRCode from 'react-native-qrcode-svg';
 
 import { formatVnd } from '@/src/data/format';
@@ -10,7 +11,6 @@ import {
   collectCash,
   createPayosPayment,
   getCounterOrder,
-  getOrderReceipt,
   recheckPayosPayment,
   type CounterOrder,
   type PayosPayment,
@@ -19,8 +19,9 @@ import {
   PrinterNotConfiguredError,
   toPrintFailure,
   type PrintFailure,
-} from '@/src/services/printer/bluetooth-printer';
+} from '@/src/services/printer/printer-core';
 import { printOrderReceipt } from '@/src/services/printer/print-service';
+import { assignPager, PAGER_MAX, pagerErrorMessage, parsePagerNumber } from '@/src/services/pager-api';
 import { useStation } from '@/src/stations/station-context';
 import { fontFamily } from '@/src/theme/typography';
 import { AppModal } from '@/src/components/ui/app-modal';
@@ -42,7 +43,10 @@ import {
 } from '@/src/services/pending-payment-storage';
 
 type PaymentTab = 'cash' | 'qr';
-type PrintState = 'idle' | 'printing' | 'done' | 'failed' | 'unconfigured';
+type PrintState = 'idle' | 'printing' | 'done' | 'failed' | 'unconfigured' | 'skipped';
+
+/** Gợi ý tiền khách đưa lớn hơn mức này bị ẩn (tránh gợi ý vô lý như 45.000.000). */
+const MAX_SUGGESTED_TENDER = 10_000_000;
 
 export function ServerCheckoutDialog({
   order,
@@ -54,15 +58,17 @@ export function ServerCheckoutDialog({
   onClose: (paid: boolean) => void;
 }) {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const { selectedStation } = useStation();
   const [tendered, setTendered] = useState('');
   const [paidOrder, setPaidOrder] = useState<CounterOrder | null>(null);
+  /** Tiền thừa trả khách của lần thu tiền mặt vừa xong (0 = không có / thanh toán QR). */
+  const [paidChange, setPaidChange] = useState(0);
   const [tab, setTab] = useState<PaymentTab>('cash');
   const [qrPayment, setQrPayment] = useState<PayosPayment | null>(null);
   /** Thao tác đang gửi lên server — tách theo loại để spinner chỉ hiện trên đúng nút đã bấm. */
   const [busy, setBusy] = useState<'cash' | 'qr' | 'cancel' | 'switch' | null>(null);
   const submitting = busy !== null;
-  const [trackingUrl, setTrackingUrl] = useState<string | null>(null);
   const [printState, setPrintState] = useState<PrintState>('idle');
   const [printError, setPrintError] = useState<string | null>(null);
   /** Lỗi in đang chờ thu ngân xác nhận trong modal; tách khỏi `printState` để đóng modal vẫn còn nút "In lại". */
@@ -72,18 +78,23 @@ export function ServerCheckoutDialog({
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
   /** Xác nhận khi đang có QR chờ thanh toán: đổi sang tiền mặt hoặc thoát (hủy đơn). */
   const [confirming, setConfirming] = useState<'cash' | 'dismiss' | null>(null);
-  const printedOrderId = useRef<string | null>(null);
+  /** Ô số bàn nhập trước khi in hoá đơn. */
+  const [tableInput, setTableInput] = useState('');
+  const [tableError, setTableError] = useState<string | null>(null);
+  const [assigningTable, setAssigningTable] = useState(false);
   const recheckRunning = useRef(false);
   /** PrintJob backend tạo khi thu tiền mặt; nhánh PayOS không có nên tự tìm theo đơn. */
   const printJobIds = useRef<string[] | undefined>(undefined);
+  /** Mã lần in hiện tại; "Bỏ qua in" đổi mã để kết quả của lần in đang treo không ghi đè trạng thái nữa. */
+  const printRun = useRef(0);
 
   useEffect(() => {
     setPaidOrder(null);
+    setPaidChange(0);
     printJobIds.current = undefined;
     setTab('cash');
     setQrPayment(null);
     setTendered(order ? String(Number(order.totalAmount)) : '');
-    setTrackingUrl(null);
     setPrintState('idle');
     setPrintError(null);
     setPrintFailure(null);
@@ -91,12 +102,13 @@ export function ServerCheckoutDialog({
     setRecheckError(null);
     setLastCheckedAt(null);
     setConfirming(null);
-    printedOrderId.current = null;
+    setTableInput(order?.pagerNumber != null ? String(order.pagerNumber) : '');
+    setTableError(null);
+    setAssigningTable(false);
     if (!order || !user || !selectedStation) return;
     if (order.paymentStatus === 'PAID') {
       setPaidOrder(order);
       void clearPendingPayosCheckout(user.id, selectedStation.branchId);
-      void getOrderReceipt(order.id).then((receipt) => setTrackingUrl(receipt.tracking?.url ?? null));
       return;
     }
     let active = true;
@@ -111,30 +123,70 @@ export function ServerCheckoutDialog({
   // In không chặn thanh toán (BR-21): lỗi chỉ hiện trạng thái và cho in lại.
   const printBill = useCallback(
     async (orderId: string) => {
+      const run = ++printRun.current;
       setPrintState('printing');
       setPrintError(null);
       try {
         await printOrderReceipt(orderId, selectedStation, printJobIds.current);
+        if (run !== printRun.current) return;
         setPrintState('done');
+        // mask=false để toast không chặn thu ngân bấm "Đơn mới"
+        toast.success(t('checkout.printed'), 1.5, undefined, false);
       } catch (failure) {
+        if (run !== printRun.current) return;
         setPrintFailure(toPrintFailure(failure));
         if (failure instanceof PrinterNotConfiguredError) {
           setPrintState('unconfigured');
         } else {
           setPrintState('failed');
-          setPrintError(failure instanceof Error ? failure.message : 'Không in được hóa đơn');
+          setPrintError(failure instanceof Error ? failure.message : t('checkout.printFailedFallback'));
         }
       }
     },
-    [selectedStation],
+    [selectedStation, t],
   );
 
-  const paidOrderId = paidOrder?.id;
-  useEffect(() => {
-    if (!paidOrderId || printedOrderId.current === paidOrderId) return;
-    printedOrderId.current = paidOrderId;
-    void printBill(paidOrderId);
-  }, [paidOrderId, printBill]);
+  /**
+   * Không tự in khi vừa thanh toán: thu ngân nhập số bàn rồi mới bấm in để số bàn lên hoá đơn. Số bàn mới hoặc
+   * khác số đang gán thì gán trước (lỗi trùng bàn… hiện ngay dưới ô, chưa in); `skipTable` in không kèm số bàn.
+   */
+  const assignTableAndPrint = async (skipTable: boolean) => {
+    if (!paidOrder || assigningTable || printState === 'printing') return;
+    let number: number | null = null;
+    if (!skipTable) {
+      number = parsePagerNumber(tableInput);
+      if (number === null) {
+        setTableError(t('pager.errors.range'));
+        return;
+      }
+    }
+    setTableError(null);
+    if (number !== null && number !== paidOrder.pagerNumber) {
+      setAssigningTable(true);
+      try {
+        const update = await assignPager(paidOrder.id, number);
+        setPaidOrder((prev) =>
+          prev && prev.id === update.id
+            ? { ...prev, pagerNumber: update.pagerNumber, pagerNotifiedAt: update.pagerNotifiedAt }
+            : prev,
+        );
+      } catch (reason) {
+        setTableError(pagerErrorMessage(reason, t, number));
+        return;
+      } finally {
+        setAssigningTable(false);
+      }
+    }
+    await printBill(paidOrder.id);
+  };
+
+  /** Bỏ qua lần in đang chờ: sang màn thanh toán thành công (số bàn + "Đơn mới"), lần in treo chạy nền không ảnh hưởng nữa. */
+  const skipPrint = () => {
+    printRun.current += 1;
+    setPrintState('skipped');
+    setPrintError(null);
+    setPrintFailure(null);
+  };
 
   useEffect(() => {
     if (!order || !selectedStation) return;
@@ -151,7 +203,6 @@ export function ServerCheckoutDialog({
     if (user && selectedStation) {
       await clearPendingPayosCheckout(user.id, selectedStation.branchId).catch(() => undefined);
     }
-    void getOrderReceipt(latest.id).then((receipt) => setTrackingUrl(receipt.tracking?.url ?? null));
     if (selectedStation) {
       void updateCustomerDisplay(selectedStation.id, {
         ...cartSnapshot,
@@ -180,26 +231,26 @@ export function ServerCheckoutDialog({
         if (user && selectedStation) {
           await clearPendingPayosCheckout(user.id, selectedStation.branchId);
         }
-        toast.info('Đơn hoặc mã QR đã hết hiệu lực.', 3, undefined, false);
+        toast.info(t('checkout.qrInvalid'), 3, undefined, false);
         onClose(false);
         return;
       }
       if (result.status === 'AMOUNT_MISMATCH' || result.status === 'REQUIRES_ATTENTION') {
-        setRecheckError('Khoản tiền cần Quản lý kiểm tra trước khi chuyển xuống bếp & pha chế.');
+        setRecheckError(t('checkout.needsManager'));
       } else if (result.status === 'EXPIRED' || result.status === 'FAILED') {
-        setRecheckError('Mã QR đã hết hiệu lực. Hãy quay lại và tạo thanh toán mới.');
+        setRecheckError(t('checkout.qrExpiredRecreate'));
       } else {
         setRecheckError(null);
       }
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : 'Chưa kiểm tra được PayOS';
+      const message = reason instanceof Error ? reason.message : t('checkout.recheckFailed');
       setRecheckError(message);
       if (manual) toast.fail(message, 3, undefined, false);
     } finally {
       recheckRunning.current = false;
       setRechecking(false);
     }
-  }, [acceptPaidOrder, onClose, order, paidOrder, qrPayment, selectedStation, user]);
+  }, [acceptPaidOrder, onClose, order, paidOrder, qrPayment, selectedStation, t, user]);
 
   useEffect(() => {
     if (!order || !qrPayment || paidOrder) return;
@@ -213,7 +264,7 @@ export function ServerCheckoutDialog({
             if (user && selectedStation) {
               void clearPendingPayosCheckout(user.id, selectedStation.branchId);
             }
-            toast.info('Mã QR đã hết hạn. Giỏ hàng được giữ lại để bạn chốt lại đơn.', 3, undefined, false);
+            toast.info(t('checkout.qrExpiredKeepCart'), 3, undefined, false);
             if (selectedStation) void updateCustomerDisplay(selectedStation.id, cartSnapshot);
             onClose(false);
           }
@@ -221,7 +272,7 @@ export function ServerCheckoutDialog({
         .catch(() => undefined);
     }, 2_000);
     return () => clearInterval(poll);
-  }, [acceptPaidOrder, cartSnapshot, onClose, order, paidOrder, qrPayment, selectedStation, user]);
+  }, [acceptPaidOrder, cartSnapshot, onClose, order, paidOrder, qrPayment, selectedStation, t, user]);
 
   useEffect(() => {
     if (!order || !qrPayment || paidOrder) return;
@@ -240,16 +291,30 @@ export function ServerCheckoutDialog({
   const total = Number(order?.totalAmount ?? 0);
   const tenderedAmount = Number(tendered.replace(/[^0-9]/g, ''));
   const change = useMemo(() => Math.max(0, tenderedAmount - total), [tenderedAmount, total]);
+  // Gợi ý nhập nhanh: gõ 45 → 45.000 / 450.000 / 4.500.000 (chỉ khi số gõ vào nhỏ hơn 1.000).
+  const tenderedSuggestions = useMemo(() => {
+    if (tenderedAmount <= 0 || tenderedAmount >= 1000) return [];
+    return [1_000, 10_000, 100_000]
+      .map((m) => tenderedAmount * m)
+      .filter((v) => v <= MAX_SUGGESTED_TENDER);
+  }, [tenderedAmount]);
   if (!order) return null;
 
-  /** Thoát modal; đơn chưa thanh toán sẽ bị hủy. Đang có QR chờ thì hỏi lại trước. */
+  /** Chưa in xong lần đầu: hiện ô số bàn và các nút in. */
+  const showPrintStep = printState === 'idle' || printState === 'printing';
+
+  /**
+   * Thoát modal. Đang có QR chờ thì hỏi lại trước và hủy đơn (QR còn sống có thể bị quét);
+   * chưa tạo QR thì chỉ đóng để sửa đơn, không hủy đơn trên server.
+   */
   const dismiss = async () => {
     if (submitting) return;
     if (!paidOrder && qrPayment) {
       setConfirming('dismiss');
       return;
     }
-    await cancelOrderAndClose();
+    if (!paidOrder && selectedStation) void updateCustomerDisplay(selectedStation.id, cartSnapshot);
+    onClose(!!paidOrder);
   };
 
   const cancelOrderAndClose = async () => {
@@ -264,7 +329,7 @@ export function ServerCheckoutDialog({
         }
         if (selectedStation) void updateCustomerDisplay(selectedStation.id, cartSnapshot);
       } catch (reason) {
-        toast.fail(reason instanceof Error ? reason.message : 'Không thể hủy đơn', 2, undefined, false);
+        toast.fail(reason instanceof Error ? reason.message : t('checkout.cancelFailed'), 2, undefined, false);
         setBusy(null);
         return;
       }
@@ -278,10 +343,10 @@ export function ServerCheckoutDialog({
     setBusy('cash');
     try {
       const result = await collectCash(order.id, selectedStation.id, tenderedAmount);
-      // phải gán trước setPaidOrder: effect tự in chạy ngay sau khi có paidOrder
+      // job in backend tạo khi thu tiền; dùng lại khi thu ngân bấm in sau khi nhập số bàn
       printJobIds.current = result.printJobs?.map((job) => job.id);
+      setPaidChange(Math.max(0, tenderedAmount - total));
       setPaidOrder(result.order);
-      setTrackingUrl(result.tracking.url);
       void updateCustomerDisplay(selectedStation.id, {
         ...cartSnapshot,
         state: 'PAID',
@@ -290,7 +355,7 @@ export function ServerCheckoutDialog({
         paymentMethod: 'CASH',
       });
     } catch (reason) {
-      toast.fail(reason instanceof Error ? reason.message : 'Không thể ghi nhận thanh toán', 3, undefined, false);
+      toast.fail(reason instanceof Error ? reason.message : t('checkout.cashFailed'), 3, undefined, false);
     } finally {
       setBusy(null);
     }
@@ -324,7 +389,7 @@ export function ServerCheckoutDialog({
         });
       }
     } catch (reason) {
-      toast.fail(reason instanceof Error ? reason.message : 'Không thể tạo mã QR', 3, undefined, false);
+      toast.fail(reason instanceof Error ? reason.message : t('checkout.qrCreateFailed'), 3, undefined, false);
     } finally {
       setBusy(null);
     }
@@ -348,7 +413,7 @@ export function ServerCheckoutDialog({
       // QR có thể vừa được thanh toán: đối chiếu lại với PayOS để không thu tiền hai lần.
       setConfirming(null);
       setBusy(null);
-      toast.fail(reason instanceof Error ? reason.message : 'Không thể hủy mã QR', 3, undefined, false);
+      toast.fail(reason instanceof Error ? reason.message : t('checkout.qrCancelFailed'), 3, undefined, false);
       void checkPayos(true);
       return;
     }
@@ -387,77 +452,155 @@ export function ServerCheckoutDialog({
     />
     <AppModal
       visible
-      title={paidOrder ? 'Thanh toán thành công' : `Thanh toán ${order.orderCode}`}
+      title={paidOrder ? t('checkout.paidTitle') : t('checkout.payTitle', { code: order.orderCode })}
       icon={paidOrder ? 'done' : 'cash'}
       onClose={() => void dismiss()}
       maxWidth={520}
-      actions={paidOrder ? [{ text: 'Đơn mới', onPress: () => void dismiss(), primary: true }] : undefined}>
+      actions={
+        paidOrder
+          ? [
+              // cùng hàng với "Đơn mới"; ẩn đi sau khi đã in (lúc đó chỉ còn "In lại" khi lỗi)
+              ...(showPrintStep
+                ? [
+                    printState === 'printing'
+                      ? {
+                          // đang in: máy in treo/chậm thì thu ngân thoát ngay, không bắt khách chờ
+                          text: t('checkout.skipPrint'),
+                          plain: true,
+                          onPress: skipPrint,
+                        }
+                      : {
+                          text: t('checkout.printNoTable'),
+                          plain: true,
+                          onPress: () => void assignTableAndPrint(true),
+                          disabled: assigningTable,
+                        },
+                    {
+                      text: t('checkout.printBill'),
+                      icon: 'print' as const,
+                      primary: true,
+                      onPress: () => void assignTableAndPrint(false),
+                      loading: assigningTable || printState === 'printing',
+                      disabled: !tableInput || assigningTable || printState === 'printing',
+                    },
+                  ]
+                : []),
+              // mọi giao dịch đều in hoá đơn (BR-15): "Đơn mới" chỉ xuất hiện sau khi đã bấm in
+              ...(showPrintStep
+                ? []
+                : [{ text: t('checkout.newOrder'), onPress: () => void dismiss(), primary: true }]),
+            ]
+          : undefined
+      }>
       {paidOrder ? (
-        <View style={styles.success}>
-          <Txt variant="caption" muted>SỐ GỌI</Txt>
-          <Txt style={styles.callNumber}>{String(paidOrder.callNumber ?? 0).padStart(3, '0')}</Txt>
-          <Txt variant="body">Đơn đã được chuyển tới màn hình pha chế.</Txt>
-          <PagerPanel
-            orderId={paidOrder.id}
-            pagerNumber={paidOrder.pagerNumber}
-            pagerNotifiedAt={paidOrder.pagerNotifiedAt}
-            onChanged={(update) =>
-              setPaidOrder((prev) =>
-                prev && prev.id === update.id
-                  ? { ...prev, pagerNumber: update.pagerNumber, pagerNotifiedAt: update.pagerNotifiedAt }
-                  : prev,
-              )
-            }
-          />
-          {printState === 'printing' ? <Txt variant="caption" muted>Đang in hóa đơn và phiếu số…</Txt> : null}
-          {printState === 'done' ? <Txt variant="caption" muted>Đã in hóa đơn và phiếu số.</Txt> : null}
+        // ScrollView để khi bàn phím mở (ô số bàn) nội dung cuộn được thay vì tràn đè lên nút "Đơn mới"
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.success}
+          keyboardShouldPersistTaps="handled">
+          <Txt variant="body">{t('checkout.sentToBar')}</Txt>
+          {paidChange > 0 ? (
+            <View style={styles.changeBox}>
+              <Txt variant="caption" muted>{t('checkout.changeDue')}</Txt>
+              <Txt style={styles.changeAmount}>{formatVnd(paidChange)}</Txt>
+            </View>
+          ) : null}
+          {showPrintStep ? (
+            <View style={styles.tableStep}>
+              <Txt variant="bodyStrong">{t('checkout.tableLabel')}</Txt>
+              <Txt variant="caption" muted>
+                {t('checkout.tableHint')}
+              </Txt>
+              <Field
+                value={tableInput}
+                onChangeText={(value) => {
+                  setTableInput(value.replace(/[^0-9]/g, '').slice(0, String(PAGER_MAX).length));
+                  setTableError(null);
+                }}
+                placeholder={t('pager.placeholder')}
+                keyboardType="number-pad"
+                maxLength={3}
+                autoFocus
+                onSubmitEditing={() => void assignTableAndPrint(false)}
+                accessibilityLabel={t('pager.label')}
+              />
+              {tableError ? <Txt variant="caption" color="#C0392B">{tableError}</Txt> : null}
+            </View>
+          ) : (
+            <PagerPanel
+              orderId={paidOrder.id}
+              pagerNumber={paidOrder.pagerNumber}
+              pagerNotifiedAt={paidOrder.pagerNotifiedAt}
+              onChanged={(update) =>
+                setPaidOrder((prev) =>
+                  prev && prev.id === update.id
+                    ? { ...prev, pagerNumber: update.pagerNumber, pagerNotifiedAt: update.pagerNotifiedAt }
+                    : prev,
+                )
+              }
+            />
+          )}
+          {printState === 'printing' ? <Txt variant="caption" muted>{t('checkout.printing')}</Txt> : null}
+          {printState === 'done' ? <Txt variant="caption" muted>{t('checkout.printDone')}</Txt> : null}
+          {printState === 'skipped' ? <Txt variant="caption" muted>{t('checkout.printSkipped')}</Txt> : null}
           {printState === 'unconfigured' ? (
-            <Txt variant="caption" muted>Chưa chọn máy in. Vào Tài khoản &gt; Máy in hóa đơn để chọn.</Txt>
+            <Txt variant="caption" muted>{t('checkout.printerUnset')}</Txt>
           ) : null}
           {printState === 'failed' ? (
             <>
               <Txt variant="caption" color="#C0392B" style={styles.printError}>
-                {printError} Thanh toán vẫn đã được ghi nhận.
+                {t('checkout.printFailedNote', { error: printError ?? '' }).trim()}
               </Txt>
-              <Btn label="In lại" icon="print" variant="ghost" onPress={() => void printBill(paidOrder.id)} />
+              <Btn label={t('checkout.reprint')} icon="print" variant="ghost" onPress={() => void printBill(paidOrder.id)} />
             </>
           ) : null}
-          {trackingUrl ? (
-            <View style={styles.trackingQr}>
-              <QRCode value={trackingUrl} size={150} />
-              <Txt variant="caption" muted>Quét để nhận thông báo khi món xong</Txt>
-            </View>
-          ) : null}
-        </View>
+        </ScrollView>
       ) : (
         <View style={styles.body}>
           <View style={styles.totalBox}>
-            <Txt variant="caption" muted>TỔNG THANH TOÁN</Txt>
+            <Txt variant="caption" muted>{t('checkout.totalCaps')}</Txt>
             <Txt style={styles.total}>{formatVnd(total)}</Txt>
           </View>
           <Segmented<PaymentTab>
             value={tab}
             onChange={changeTab}
             options={[
-              { value: 'cash', label: 'Tiền mặt' },
-              { value: 'qr', label: 'Chuyển khoản QR' },
+              { value: 'cash', label: t('checkout.tabCash') },
+              { value: 'qr', label: t('checkout.tabQr') },
             ]}
           />
           {tab === 'cash' ? (
             <>
               <Field
-                label="Tiền khách đưa"
-                value={tendered}
-                onChangeText={setTendered}
+                label={t('checkout.tendered')}
+                // `tendered` chỉ giữ chữ số; hiển thị có dấu chấm ngăn cách hàng nghìn (45.000).
+                value={tendered ? tenderedAmount.toLocaleString('vi-VN') : ''}
+                onChangeText={(text) => setTendered(text.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
+                clearable
               />
+              {tenderedSuggestions.length > 0 ? (
+                <View style={styles.suggestions}>
+                  {tenderedSuggestions.map((value) => (
+                    <Pressable
+                      key={value}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('checkout.suggestTender', { amount: formatVnd(value) })}
+                      // onPressIn: chọn ngay khi chạm, không đợi nhả tay.
+                      onPressIn={() => setTendered(String(value))}
+                      style={({ pressed }) => [styles.suggestion, pressed && styles.suggestionPressed]}>
+                      <Txt variant="bodyStrong">{value.toLocaleString('vi-VN')}</Txt>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
               <View style={styles.row}>
-                <Txt muted>Tiền thừa</Txt>
+                <Txt muted>{t('checkout.change')}</Txt>
                 <Txt variant="bodyStrong">{formatVnd(change)}</Txt>
               </View>
-              {tenderedAmount < total ? <Txt color="#C0392B">Số tiền khách đưa chưa đủ.</Txt> : null}
+              {tenderedAmount < total ? <Txt color="#C0392B">{t('checkout.notEnough')}</Txt> : null}
               <Btn
-                label="Xác nhận đã thu tiền"
+                label={t('checkout.confirmCashReceived')}
                 icon="cash"
                 block
                 loading={busy === 'cash'}
@@ -468,15 +611,15 @@ export function ServerCheckoutDialog({
           ) : qrPayment?.qrCode ? (
             <View style={styles.qrArea}>
               <View style={styles.qrFrame}><QRCode value={qrPayment.qrCode} size={210} /></View>
-              <Txt variant="caption" muted>Đang chờ PayOS xác nhận thanh toán…</Txt>
+              <Txt variant="caption" muted>{t('checkout.waitingPayos')}</Txt>
               {lastCheckedAt ? (
                 <Txt variant="caption" muted>
-                  Kiểm tra gần nhất: {lastCheckedAt.toLocaleTimeString('vi-VN')}
+                  {t('checkout.lastChecked', { time: lastCheckedAt.toLocaleTimeString('vi-VN') })}
                 </Txt>
               ) : null}
               {recheckError ? <Txt variant="caption" color="#C0392B">{recheckError}</Txt> : null}
               <Btn
-                label="Kiểm tra lại"
+                label={t('checkout.recheck')}
                 icon="refresh"
                 variant="ghost"
                 loading={rechecking}
@@ -486,7 +629,7 @@ export function ServerCheckoutDialog({
             </View>
           ) : (
             <Btn
-              label="Tạo mã QR"
+              label={t('checkout.startQr')}
               icon="qr"
               block
               loading={busy === 'qr'}
@@ -495,7 +638,7 @@ export function ServerCheckoutDialog({
             />
           )}
           <Btn
-            label="Quay lại sửa đơn"
+            label={t('checkout.backToEdit')}
             variant="plain"
             loading={busy === 'cancel'}
             disabled={submitting}
@@ -506,22 +649,22 @@ export function ServerCheckoutDialog({
     </AppModal>
     <AppModal
       visible={confirming !== null && !paidOrder}
-      title={confirming === 'cash' ? 'Đổi sang tiền mặt?' : 'Hủy đơn để sửa lại?'}
+      title={confirming === 'cash' ? t('checkout.confirmSwitchTitle') : t('checkout.confirmCancelTitle')}
       icon={confirming === 'cash' ? 'cash' : undefined}
       onClose={() => setConfirming(null)}
       maxWidth={420}
       actions={[
-        { text: 'Giữ mã QR', onPress: () => setConfirming(null), disabled: submitting },
+        { text: t('checkout.keepQr'), onPress: () => setConfirming(null), disabled: submitting },
         confirming === 'cash'
           ? {
-              text: 'Hủy QR, thu tiền mặt',
+              text: t('checkout.cancelQrUseCash'),
               onPress: () => void switchToCash(),
               primary: true,
               disabled: submitting,
               loading: busy === 'switch',
             }
           : {
-              text: 'Hủy đơn',
+              text: t('checkout.cancelOrder'),
               onPress: () => void cancelOrderAndClose(),
               primary: true,
               disabled: submitting,
@@ -530,8 +673,8 @@ export function ServerCheckoutDialog({
       ]}>
       <Txt variant="body" style={styles.confirmText}>
         {confirming === 'cash'
-          ? 'Mã QR hiện tại sẽ bị hủy, khách không thể quét để thanh toán nữa. Đơn được giữ lại để thu tiền mặt.'
-          : 'Mã QR đang chờ thanh toán sẽ bị hủy cùng đơn này. Giỏ hàng được giữ lại để bạn sửa.'}
+          ? t('checkout.confirmSwitchBody')
+          : t('checkout.confirmCancelBody')}
       </Txt>
     </AppModal>
     </>
@@ -543,11 +686,24 @@ const styles = StyleSheet.create({
   totalBox: { alignItems: 'center', gap: 4 },
   total: { fontFamily: fontFamily.black, fontSize: 36, lineHeight: 44 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
+  changeBox: { alignItems: 'center', gap: 2 },
+  changeAmount: { fontFamily: fontFamily.black, fontSize: 32, lineHeight: 40 },
+  suggestions: { flexDirection: 'row', gap: 8 },
+  suggestion: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D9D9D9',
+    backgroundColor: '#FFF',
+  },
+  suggestionPressed: { backgroundColor: '#EEE' },
   qrArea: { alignItems: 'center', gap: 10 },
   qrFrame: { padding: 12, borderRadius: 8, backgroundColor: '#FFF' },
+  scroll: { maxHeight: 620 },
   success: { alignItems: 'center', gap: 10, paddingVertical: 12 },
-  callNumber: { fontFamily: fontFamily.black, fontSize: 64, lineHeight: 72 },
-  trackingQr: { alignItems: 'center', gap: 8, marginTop: 12 },
+  tableStep: { alignSelf: 'stretch', gap: 8 },
   printError: { textAlign: 'center' },
   confirmText: { textAlign: 'center' },
 });

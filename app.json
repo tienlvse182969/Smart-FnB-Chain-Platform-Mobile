@@ -2,7 +2,7 @@
   "expo": {
     "name": "Smart F&B",
     "slug": "smart_fnb",
-    "version": "0.3.2",
+    "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "smartfnb",
@@ -28,6 +28,9 @@
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ]
+    },
+    "androidNavigationBar": {
+      "enforceContrast": false
     },
     "web": {
       "output": "static",

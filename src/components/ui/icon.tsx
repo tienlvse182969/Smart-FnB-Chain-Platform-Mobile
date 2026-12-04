@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
   LayoutGrid,
+  LayoutList,
   ListFilter,
   Loader,
   Languages,
@@ -60,6 +61,7 @@ import { useAppTheme } from '@/src/theme/use-theme';
 
 export const Icons = {
   grid: LayoutGrid,
+  list: LayoutList,
   pos: ShoppingBag,
   orders: ReceiptText,
   bell: BellRing,
