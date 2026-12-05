@@ -8,20 +8,33 @@ import type { OrderReceipt } from '@/src/services/cashier-api';
 /** Chờ tải logo tối đa chừng này rồi vẫn in (logo chưa về thì phiếu chỉ thiếu logo). */
 const LOGO_PREFETCH_MS = 3_000;
 
-/** Tải trước logo của quán vào bộ nhớ đệm ảnh để lúc chụp phiếu logo đã vẽ xong. */
-async function prefetchLogo(logoUrl: string | null | undefined) {
+const logoSize = (uri: string) =>
+  new Promise<{ width: number; height: number }>((resolve, reject) =>
+    Image.getSize(uri, (width, height) => resolve({ width, height }), reject),
+  );
+
+/**
+ * Tải trước logo của quán vào bộ nhớ đệm ảnh để lúc chụp phiếu logo đã vẽ xong, và trả về tỉ lệ rộng / cao để chọn bố
+ * cục đầu bill (logo dọc bên trái / logo ngang trên cùng). Quá giờ hoặc lỗi → `undefined` (bill để logo trên cùng).
+ */
+async function prefetchLogo(logoUrl: string | null | undefined): Promise<number | undefined> {
   const uri = absoluteLogoUrl(logoUrl);
-  if (!uri) return;
-  await Promise.race([
-    Image.prefetch(uri).catch(() => false),
-    new Promise((resolve) => setTimeout(resolve, LOGO_PREFETCH_MS)),
+  if (!uri) return undefined;
+  const load = async () => {
+    await Image.prefetch(uri).catch(() => false);
+    const { width, height } = await logoSize(uri);
+    return width > 0 && height > 0 ? width / height : undefined;
+  };
+  return Promise.race([
+    load().catch(() => undefined),
+    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), LOGO_PREFETCH_MS)),
   ]);
 }
 
 /** Hoá đơn một phiếu duy nhất (logo quán, số bàn, wifi, QR đánh giá) thành ảnh PNG (base64) để in. */
 export async function renderReceiptImages(receipt: OrderReceipt) {
-  await prefetchLogo(receipt.seller.logoUrl);
-  return renderToPrintImages([<BillSheet key="bill" receipt={receipt} />]);
+  const logoRatio = await prefetchLogo(receipt.seller.logoUrl);
+  return renderToPrintImages([<BillSheet key="bill" receipt={receipt} logoRatio={logoRatio} />]);
 }
 
 export function renderTestImages() {

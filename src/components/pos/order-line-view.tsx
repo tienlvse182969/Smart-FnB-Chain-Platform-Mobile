@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DialogItemImage } from '@/src/components/pos/item-options-dialog';
 import { Txt } from '@/src/components/ui/txt';
 import { formatVnd } from '@/src/data/format';
+import { mapOptions } from '@/src/services/barista-api';
 import { extraLabel, optionLabel, sizeOf } from '@/src/data/order-utils';
 import type { CartComboComponent, CartLine } from '@/src/data/store';
 import { SIZE_GROUP_ID, type HistoryOrder, type OrderOption, type SelectedExtra } from '@/src/data/types';
@@ -67,6 +69,13 @@ function mergeParts(parts: LineViewPart[]): LineViewPart[] {
   return [...merged.values()];
 }
 
+/**
+ * Ghi chú của cả combo: app gửi kèm món con đầu tiên (để pha chế thấy), dòng combo cha không có. Lấy ghi chú của dòng cha
+ * nếu có, không thì gộp ghi chú (khác nhau) của các món con.
+ */
+const comboNote = (own: string | null | undefined, children: (string | null | undefined)[]) =>
+  own?.trim() || [...new Set(children.map((n) => n?.trim()).filter(Boolean))].join('; ') || undefined;
+
 const partKey = (menuItemId: string, options: OrderOption[], extras: string[] = []) =>
   [menuItemId, options.map((o) => o.choiceId || o.label).sort().join(','), [...extras].sort().join(',')].join('|');
 
@@ -129,7 +138,7 @@ export function historyLineViews(order: HistoryOrder, imageOf: (id: string) => s
               })),
             )
           : undefined,
-        note: l.note,
+        note: kids.length ? comboNote(l.note, kids.map((c) => c.note)) : l.note,
         qty: l.qty,
         unitPrice: l.unitPrice,
         cancelled: l.status === 'Huỷ',
@@ -137,7 +146,64 @@ export function historyLineViews(order: HistoryOrder, imageOf: (id: string) => s
     });
 }
 
-/** Danh sách tuỳ chọn, mỗi dòng một gạch đầu dòng. */
+/** Một dòng món trên bill (`OrderReceipt.items`): món con của combo là dòng riêng có `parentId`. */
+export type ReceiptLineSource = {
+  id: string;
+  itemName: string;
+  quantity: number;
+  unitPrice: string | number;
+  selectedOptions: unknown;
+  specialInstructions: string | null;
+  parentId?: string | null;
+  lineType?: string | null;
+};
+
+/**
+ * Các dòng món trên bill → dữ liệu hiển thị giống giỏ hàng (bill không in ảnh). Bố cục này phải khớp bảng món của bill
+ * PDF ở backend (`receipt-pdf.service.ts` → `itemsTable`).
+ */
+export function receiptLineViews(items: ReceiptLineSource[]): LineView[] {
+  const children = new Map<string, ReceiptLineSource[]>();
+  for (const i of items) {
+    if (!i.parentId) continue;
+    children.set(i.parentId, [...(children.get(i.parentId) ?? []), i]);
+  }
+  return items
+    .filter((i) => !i.parentId)
+    .map((i) => {
+      const kids = children.get(i.id) ?? [];
+      const combo = kids.length > 0 || i.lineType === 'COMBO';
+      const options = combo ? [] : mapOptions(i.selectedOptions);
+      const perCombo = (qty: number) => (i.quantity > 0 && qty % i.quantity === 0 ? qty / i.quantity : qty);
+      return {
+        key: i.id,
+        name: i.itemName,
+        size: sizeBadgeText(options),
+        details: optionLines(options),
+        parts: kids.length
+          ? mergeParts(
+              kids.map((c) => {
+                const childOptions = mapOptions(c.selectedOptions);
+                return {
+                  key: partKey(c.itemName, childOptions),
+                  name: c.itemName,
+                  qty: perCombo(c.quantity),
+                  size: sizeBadgeText(childOptions),
+                  details: optionLines(childOptions),
+                };
+              }),
+            )
+          : undefined,
+        note: kids.length
+          ? comboNote(i.specialInstructions, kids.map((c) => c.specialInstructions))
+          : (i.specialInstructions ?? undefined),
+        qty: i.quantity,
+        unitPrice: Number(i.unitPrice),
+      };
+    });
+}
+
+/** Danh sách tuỳ chọn, mỗi dòng một gạch đầu dòng (ghi chú cũng là một dòng: "Ghi chú: Ít ngọt", giống bill). */
 function OptionBullets({ lines }: { lines: string[] }) {
   if (!lines.length) return null;
   return (
@@ -188,6 +254,7 @@ export function OrderLineView({
   last?: boolean;
 }) {
   const theme = useAppTheme();
+  const { t } = useTranslation();
   const main = (
     <>
       <DialogItemImage uri={line.image} size={56} />
@@ -227,11 +294,7 @@ export function OrderLineView({
         ) : (
           <OptionBullets lines={line.details} />
         )}
-        {line.note ? (
-          <Txt variant="caption" muted style={styles.note}>
-            “{line.note}”
-          </Txt>
-        ) : null}
+        {line.note ? <OptionBullets lines={[t('orders.noteLine', { note: line.note })]} /> : null}
         {line.qty > 1 ? (
           <Txt variant="caption" muted>
             {line.qty} × {formatVnd(line.unitPrice)}
@@ -280,7 +343,6 @@ const styles = StyleSheet.create({
   sizeBadge: { borderWidth: 1.5, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 1 },
   sizeBadgeSmall: { borderWidth: 1, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 0 },
   strong: { fontFamily: fontFamily.bold },
-  note: { fontStyle: 'italic' },
   // vạch dọc bên trái gom các món con của combo — giống màn hình khách
   parts: { gap: 8, marginTop: 4, paddingLeft: 12, borderLeftWidth: 2 },
   // nhiều dòng tuỳ chọn → món con cao hơn ảnh, neo ảnh lên đầu

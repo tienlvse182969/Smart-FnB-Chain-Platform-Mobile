@@ -483,6 +483,9 @@ export type OrderReceipt = {
     unitPrice: string;
     selectedOptions: unknown;
     specialInstructions: string | null;
+    /** món con của combo trỏ về dòng combo */
+    parentId?: string | null;
+    lineType?: string | null;
   }[];
   subtotal: string;
   totalAmount: string;
@@ -609,10 +612,11 @@ export async function getOrderReceipt(orderId: string) {
   return data;
 }
 
-export async function reprintOrder(orderId: string, reason: string) {
+/** In lại hoá đơn: backend ghi nhận lượt in lại (ai in, lúc nào); lý do không còn bắt buộc. */
+export async function reprintOrder(orderId: string, reason?: string) {
   const { data } = await apiClient.post<OrderReceipt & { printJobs?: PrintJob[] }>(
     `/cashier/orders/${orderId}/reprint`,
-    { reason: reason.trim() },
+    reason?.trim() ? { reason: reason.trim() } : {},
   );
   return data;
 }

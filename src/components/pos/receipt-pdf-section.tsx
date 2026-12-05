@@ -1,8 +1,9 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, PixelRatio, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { getPosPrinter, type PdfPage } from '@/modules/pos-printer';
 import { toast } from '@/src/components/ui/toast';
 import {
   getReceiptDocument,
@@ -12,6 +13,7 @@ import {
   type ReceiptDocument,
 } from '@/src/services/cashier-api';
 import { useAppTheme } from '@/src/theme/use-theme';
+import { AppModal } from '../ui/app-modal';
 import { Btn } from '../ui/button';
 import { Txt } from '../ui/txt';
 
@@ -151,12 +153,195 @@ function PdfDocumentSection({
   );
 }
 
-/** PDF bill thanh toán của đơn. */
-export function ReceiptPdfSection({ orderId }: { orderId: string }) {
+/** Bề rộng tối đa của modal hoá đơn — hoá đơn là khổ giấy nhiệt hẹp nên không cần rộng. */
+const INVOICE_MAX_WIDTH = 520;
+
+type InvoiceView =
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'pending' }
+  | { kind: 'failed'; message?: string }
+  | { kind: 'disabled' }
+  | { kind: 'local' }
+  /** bản app chưa có hàm vẽ PDF (build cũ) → chỉ mở được bằng trình duyệt */
+  | { kind: 'external'; url: string }
+  | { kind: 'pages'; pages: PdfPage[] };
+
+/**
+ * Modal xem hoá đơn: tải PDF bill backend đã lưu, vẽ từng trang thành ảnh (module native `PosPrinter.renderPdf`) và
+ * hiện ngay trong modal; nút "In hoá đơn" ở chân modal gửi lệnh in lại tới máy in của quầy (`onPrint`).
+ */
+export function ReceiptPdfDialog({
+  visible,
+  orderId,
+  orderCode,
+  printing,
+  onPrint,
+  onClose,
+}: {
+  visible: boolean;
+  orderId: string;
+  orderCode: string;
+  printing: boolean;
+  onPrint: () => void;
+  onClose: () => void;
+}) {
+  const theme = useAppTheme();
   const { t } = useTranslation();
-  const fetchDoc = useCallback(() => getReceiptDocument(orderId), [orderId]);
-  const retryDoc = useCallback(() => retryReceiptDocument(orderId), [orderId]);
-  return <PdfDocumentSection title={t('orders.pdf.title')} fetchDoc={fetchDoc} retryDoc={retryDoc} />;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const [view, setView] = useState<InvoiceView>({ kind: 'loading' });
+  const [busy, setBusy] = useState(false);
+  // bề rộng vùng hiện trang PDF = bề rộng modal trừ lề 20 mỗi bên (xem AppModal)
+  const pageWidth = Math.min(INVOICE_MAX_WIDTH, windowWidth - 48) - 40;
+
+  const show = useCallback(
+    async (doc: PdfDoc) => {
+      if (doc.status === 'PENDING') return setView({ kind: 'pending' });
+      if (doc.status === 'FAILED') return setView({ kind: 'failed', message: doc.errorMessage ?? undefined });
+      if (doc.status === 'DISABLED') return setView({ kind: 'disabled' });
+      if (!doc.downloadUrl) return setView({ kind: 'pending' });
+      // kho local của backend cần JWT, không tải trực tiếp được
+      if (!isAbsoluteUrl(doc.downloadUrl)) return setView({ kind: 'local' });
+      const printer = getPosPrinter();
+      if (!printer?.renderPdf) return setView({ kind: 'external', url: doc.downloadUrl });
+      const pages = await printer.renderPdf(doc.downloadUrl, PixelRatio.getPixelSizeForLayoutSize(pageWidth));
+      setView({ kind: 'pages', pages });
+    },
+    [pageWidth],
+  );
+
+  const load = useCallback(
+    async (fetcher: () => Promise<PdfDoc>) => {
+      setView({ kind: 'loading' });
+      try {
+        // presigned URL chỉ sống 10 phút nên lấy lại mỗi lần mở
+        await show(await fetcher());
+      } catch (failure) {
+        setView({ kind: 'error', message: failure instanceof Error ? failure.message : t('orders.pdf.loadError') });
+      }
+    },
+    [show, t],
+  );
+
+  useEffect(() => {
+    if (visible) void load(() => getReceiptDocument(orderId));
+  }, [visible, orderId, load]);
+
+  const openExternal = async (url: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await WebBrowser.openBrowserAsync(url);
+    } catch (failure) {
+      toast.fail(failure instanceof Error ? failure.message : t('orders.pdf.loadError'), 3, undefined, false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  let content: ReactNode;
+  switch (view.kind) {
+    case 'loading':
+      content = (
+        <View style={styles.center}>
+          <ActivityIndicator color={theme.brand_primary} />
+          <Txt variant="caption" muted>
+            {t('orders.pdf.loading')}
+          </Txt>
+        </View>
+      );
+      break;
+    case 'error':
+      content = (
+        <View style={styles.center}>
+          <Txt variant="caption" color={theme.brand_error}>
+            {view.message}
+          </Txt>
+          <Btn label={t('common.retry')} size="sm" variant="ghost" onPress={() => void load(() => getReceiptDocument(orderId))} />
+        </View>
+      );
+      break;
+    case 'pending':
+      content = (
+        <View style={styles.center}>
+          <Txt variant="caption" muted>
+            {t('orders.pdf.generating')}
+          </Txt>
+          <Btn label={t('orders.pdf.refresh')} icon="refresh" size="sm" variant="ghost" onPress={() => void load(() => getReceiptDocument(orderId))} />
+        </View>
+      );
+      break;
+    case 'failed':
+      content = (
+        <View style={styles.center}>
+          <Txt variant="caption" color={theme.brand_error}>
+            {t('orders.pdf.failed')}
+            {view.message ? `: ${view.message}` : ''}
+          </Txt>
+          <Btn label={t('orders.pdf.retry')} icon="refresh" size="sm" variant="ghost" onPress={() => void load(() => retryReceiptDocument(orderId))} />
+        </View>
+      );
+      break;
+    case 'disabled':
+      content = (
+        <View style={styles.center}>
+          <Txt variant="caption" muted>
+            {t('orders.pdf.disabled')}
+          </Txt>
+        </View>
+      );
+      break;
+    case 'local':
+      content = (
+        <View style={styles.center}>
+          <Txt variant="caption" muted>
+            {t('orders.pdf.localStorageHint')}
+          </Txt>
+        </View>
+      );
+      break;
+    case 'external':
+      content = (
+        <View style={styles.center}>
+          <Txt variant="caption" muted>
+            {t('orders.pdf.needsUpdate')}
+          </Txt>
+          <Btn label={t('orders.pdf.openExternal')} icon="receipt" variant="ghost" loading={busy} onPress={() => void openExternal(view.url)} />
+        </View>
+      );
+      break;
+    case 'pages':
+      content = (
+        <ScrollView style={{ maxHeight: windowHeight * 0.62 }} contentContainerStyle={styles.pages}>
+          {view.pages.map((page) => (
+            // Image của React Native (không dùng expo-image) để giữ blur của AppModal — xem DialogItemImage
+            <Image
+              key={page.uri}
+              source={{ uri: page.uri }}
+              style={[styles.page, { width: pageWidth, aspectRatio: page.width / page.height, borderColor: theme.border_color_thin }]}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+            />
+          ))}
+        </ScrollView>
+      );
+      break;
+  }
+
+  return (
+    <AppModal
+      visible={visible}
+      icon="receipt"
+      title={t('orders.pdf.invoiceTitle', { code: orderCode })}
+      onClose={printing ? () => {} : onClose}
+      maxWidth={INVOICE_MAX_WIDTH}
+      actions={[
+        { text: t('common.close'), onPress: onClose, disabled: printing },
+        { text: t('orders.pdf.print'), icon: 'print', onPress: onPrint, primary: true, loading: printing, disabled: printing },
+      ]}>
+      {content}
+    </AppModal>
+  );
 }
 
 /** PDF phiếu hoàn tiền của một lượt hoàn (backend lưu sau khi thu ngân xác nhận đã trả tiền). */
@@ -183,4 +368,7 @@ export function RefundPdfSection({
 
 const styles = StyleSheet.create({
   box: { gap: 8, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
+  center: { alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 32, minHeight: 160 },
+  pages: { gap: 12, alignItems: 'center' },
+  page: { backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth },
 });

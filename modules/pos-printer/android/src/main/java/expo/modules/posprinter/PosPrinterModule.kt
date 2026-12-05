@@ -5,12 +5,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.util.Base64
 import com.sunmi.peripheral.printer.InnerPrinterCallback
 import com.sunmi.peripheral.printer.InnerPrinterManager
@@ -20,6 +25,10 @@ import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -120,7 +129,86 @@ class PosPrinterModule : Module() {
       }
     }
 
+    // ---- Xem PDF (hoá đơn / phiếu hoàn do backend lưu) ----
+
+    // Tải PDF về bộ nhớ đệm rồi vẽ từng trang thành ảnh PNG rộng `width` px (Android PdfRenderer, không cần thư viện
+    // ngoài) để app hiện trong modal. Mỗi lần gọi xoá ảnh của lần trước.
+    AsyncFunction("renderPdf") { url: String, width: Int ->
+      renderPdf(url, width)
+    }
+
     OnDestroy { resetSunmi() }
+  }
+
+  // ---- PDF helpers ----
+
+  private fun renderPdf(url: String, requestedWidth: Int): List<Map<String, Any>> {
+    val dir = File(context.cacheDir, "pdf-preview").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    val stamp = System.currentTimeMillis()
+    val pdf = File(dir, "doc-$stamp.pdf")
+    try {
+      download(url, pdf)
+      val pages = mutableListOf<Map<String, Any>>()
+      val fd = ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)
+      val renderer = try {
+        PdfRenderer(fd)
+      } catch (error: Exception) {
+        fd.close()
+        throw PrinterException("ERR_PDF_INVALID", "Tệp PDF không hợp lệ.")
+      }
+      try {
+        for (i in 0 until renderer.pageCount) {
+          val page = renderer.openPage(i)
+          try {
+            var width = requestedWidth.coerceIn(PDF_MIN_WIDTH, PDF_MAX_WIDTH)
+            var height = Math.round(width.toDouble() * page.height / page.width).toInt()
+            // hoá đơn giấy nhiệt rất dài: giới hạn chiều cao để ảnh không quá nặng
+            if (height > PDF_MAX_HEIGHT) {
+              width = Math.round(width.toDouble() * PDF_MAX_HEIGHT / height).toInt().coerceAtLeast(1)
+              height = PDF_MAX_HEIGHT
+            }
+            val bitmap = Bitmap.createBitmap(width, height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            val out = File(dir, "page-$stamp-$i.png")
+            FileOutputStream(out).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            pages.add(mapOf("uri" to Uri.fromFile(out).toString(), "width" to width, "height" to height))
+          } finally {
+            page.close()
+          }
+        }
+      } finally {
+        renderer.close()
+        fd.close()
+      }
+      return pages
+    } finally {
+      pdf.delete()
+    }
+  }
+
+  private fun download(url: String, target: File) {
+    val connection = try {
+      URL(url).openConnection() as HttpURLConnection
+    } catch (_: Exception) {
+      throw PrinterException("ERR_PDF_DOWNLOAD", "Đường dẫn PDF không hợp lệ.")
+    }
+    try {
+      connection.connectTimeout = PDF_TIMEOUT_MS
+      connection.readTimeout = PDF_TIMEOUT_MS
+      connection.instanceFollowRedirects = true
+      val code = connection.responseCode
+      if (code !in 200..299) throw PrinterException("ERR_PDF_DOWNLOAD", "Không tải được PDF (mã $code).")
+      connection.inputStream.use { input -> FileOutputStream(target).use { input.copyTo(it) } }
+    } catch (error: PrinterException) {
+      throw error
+    } catch (error: Exception) {
+      throw PrinterException("ERR_PDF_DOWNLOAD", error.message ?: "Không tải được PDF.")
+    } finally {
+      connection.disconnect()
+    }
   }
 
   // ---- USB helpers ----
@@ -271,5 +359,9 @@ class PosPrinterModule : Module() {
     const val BIND_TIMEOUT_S = 3L
     const val SUNMI_CHUNK = 128 * 1024
     const val SUNMI_TIMEOUT_S = 30L
+    const val PDF_TIMEOUT_MS = 20_000
+    const val PDF_MIN_WIDTH = 200
+    const val PDF_MAX_WIDTH = 2000
+    const val PDF_MAX_HEIGHT = 12_000
   }
 }

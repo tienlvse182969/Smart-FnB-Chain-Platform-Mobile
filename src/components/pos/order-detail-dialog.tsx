@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -16,7 +16,6 @@ import {
   reprintOrder,
   type CashRefundResult,
   type OrderReceipt,
-  type PrintJob,
   type RefundApprovalRequest,
 } from '@/src/services/cashier-api';
 import { toPrintFailure, type PrintFailure } from '@/src/services/printer/printer-core';
@@ -34,7 +33,7 @@ import { Btn } from '../ui/button';
 import { Field } from '../ui/field';
 import { Txt } from '../ui/txt';
 import { PrintErrorDialog } from './print-error-dialog';
-import { ReceiptPdfSection, RefundPdfSection } from './receipt-pdf-section';
+import { ReceiptPdfDialog, RefundPdfSection } from './receipt-pdf-section';
 import { formatRefundReason, RefundDialog, refundableLines } from './refund-dialog';
 
 const MIN_REASON_LENGTH = 3;
@@ -93,9 +92,7 @@ export function OrderDetailDialog({
   const orderId = order?.id;
   const paid = order?.callNumber !== undefined;
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
-  const [printJobs, setPrintJobs] = useState<PrintJob[]>([]);
-  const [reasonOpen, setReasonOpen] = useState(false);
-  const [reason, setReason] = useState('');
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [printFailure, setPrintFailure] = useState<PrintFailure | null>(null);
   const [pendingReprint, setPendingReprint] = useState<PendingReprint | null>(null);
@@ -109,27 +106,14 @@ export function OrderDetailDialog({
   const [refundReprintReason, setRefundReprintReason] = useState('');
   const refundedAmount = order?.refundedAmount;
 
-  const loadPrintJobs = useCallback(async (id: string) => {
-    try {
-      const jobs = await listPrintJobs(id);
-      setPrintJobs(jobs);
-      return jobs;
-    } catch {
-      // lịch sử in chỉ để tham khảo, không chặn xem bill / in lại
-      return null;
-    }
-  }, []);
-
   useEffect(() => {
     setReceipt(null);
-    setPrintJobs([]);
+    setInvoiceOpen(false);
     setPrintFailure(null);
     setPendingReprint(null);
     setPendingRefundPrint(null);
     setRefundOpen(false);
     setConfirmPayout(false);
-    setReasonOpen(false);
-    setReason('');
     setRefundReprintId(null);
     setRefundReprintReason('');
     setSessionRefunds(orderId ? recentRefunds.get(orderId) ?? [] : []);
@@ -142,11 +126,10 @@ export function OrderDetailDialog({
       .catch(() => {
         // bill vẫn xem được từ dữ liệu danh sách; chỉ thiếu tên thu ngân / chi nhánh
       });
-    void loadPrintJobs(orderId);
     return () => {
       active = false;
     };
-  }, [orderId, paid, loadPrintJobs]);
+  }, [orderId, paid]);
 
   // id lượt hoàn để lấy PDF phiếu hoàn: chi tiết đơn có thể trả kèm `refunds` dù lịch sử không có
   useEffect(() => {
@@ -177,9 +160,6 @@ export function OrderDetailDialog({
   const tendered = receipt?.payment?.tenderedAmount != null ? Number(receipt.payment.tenderedAmount) : null;
   const change = receipt?.payment?.changeAmount != null ? Number(receipt.payment.changeAmount) : 0;
 
-  // đơn cũ có thêm job phiếu số (QUEUE_TICKET) cùng kết quả → chỉ liệt kê job hoá đơn
-  const printHistory = printJobs.filter((job) => job.type === 'RECEIPT');
-  const reasonValid = reason.trim().length >= MIN_REASON_LENGTH;
 
   /** Gửi lệnh in; lỗi (chưa kết nối, hết/kẹt giấy…) hiện modal để thu ngân xử lý rồi thử lại. */
   const runReprint = async (job: PendingReprint) => {
@@ -188,27 +168,25 @@ export function OrderDetailDialog({
       // kết quả in thật được báo về từng PrintJob backend vừa tạo cho lượt in lại
       await printReceipt(job.receipt, selectedStation, job.jobIds);
       setPendingReprint(null);
-      setReasonOpen(false);
-      setReason('');
-      const jobs = await loadPrintJobs(job.receipt.orderId);
+      const jobs = await listPrintJobs(job.receipt.orderId).catch(() => null);
       const count = jobs ? jobs.filter((j) => j.type === 'RECEIPT' && j.isReprint).length : 1;
       toast.success(t('orders.reprinted', { count }), 1.5, undefined, false);
     } catch (failure) {
       setPendingReprint(job);
       setPrintFailure(toPrintFailure(failure));
-      void loadPrintJobs(job.receipt.orderId);
     } finally {
       setPrinting(false);
     }
   };
 
   const submitReprint = async () => {
-    if (!reasonValid || printing) return;
+    if (printing) return;
     setPrinting(true);
     let reprinted: PendingReprint['receipt'];
     try {
-      // Backend ghi nhận lượt in lại (BR-21) rồi trả receipt; máy POS mới là nơi gửi lệnh tới máy in.
-      reprinted = await reprintOrder(order.id, reason);
+      // Backend ghi nhận lượt in lại (ai in, lúc nào — BR-21) rồi trả receipt; máy POS mới là nơi gửi lệnh tới máy in.
+      // Không còn hỏi lý do: chỉ thu ngân xem được lý do và màn hình đó đã bỏ.
+      reprinted = await reprintOrder(order.id);
     } catch (failure) {
       toast.fail(failure instanceof Error ? failure.message : t('orders.reprintFailed'), 3, undefined, false);
       setPrinting(false);
@@ -340,6 +318,16 @@ export function OrderDetailDialog({
       requiresApproval={requiresApproval}
       onRequested={() => { setRefundOpen(false); onRefunded?.(); }}
     />
+    {paid ? (
+      <ReceiptPdfDialog
+        visible={invoiceOpen}
+        orderId={order.id}
+        orderCode={order.orderCode}
+        printing={printing}
+        onPrint={() => void submitReprint()}
+        onClose={() => setInvoiceOpen(false)}
+      />
+    ) : null}
     <AppModal
       visible={confirmPayout}
       title={t('refund.payoutTitle')}
@@ -358,7 +346,7 @@ export function OrderDetailDialog({
       <Txt variant="body">{t('refund.payoutWarning', { amount: formatVnd(Number(approvalRequest?.amount ?? 0)) })}</Txt>
     </AppModal>
     <AppModal
-      visible={!refundOpen && !confirmPayout}
+      visible={!refundOpen && !confirmPayout && !invoiceOpen}
       title={t('orders.detailTitle', { code: order.orderCode })}
       // ô "ĐƠN" bên trái mã đơn, giống ảnh món cạnh tên món trong hộp chọn tuỳ chọn
       titleLeading={
@@ -517,65 +505,17 @@ export function OrderDetailDialog({
           </View>
         </View>
 
-        {paid ? <ReceiptPdfSection orderId={order.id} /> : null}
-
-        {paid && printHistory.length > 0 ? (
-          <View style={styles.history}>
-            <Txt variant="bodyStrong">{t('orders.printHistory.title')}</Txt>
-            {printHistory.map((job) => (
-              <View key={job.id} style={styles.historyRow}>
-                <Txt variant="caption" style={styles.historyMain} numberOfLines={2}>
-                  {job.isReprint ? t('orders.printHistory.reprint') : t('orders.printHistory.first')}
-                  {job.printedAt ? ` · ${clockAt(job.printedAt)}` : ''}
-                  {job.isReprint && job.reason ? ` · ${job.reason}` : ''}
-                  {job.status === 'FAILED' && job.errorMessage ? ` · ${job.errorMessage}` : ''}
-                </Txt>
-                <Txt variant="caption" muted>
-                  {t(`orders.printHistory.status.${job.status}`)}
-                </Txt>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
         {paid ? (
           <>
             {/* in phiếu hoàn tự động / in lại từ hộp thoại lỗi: không có nút nào đang quay nên báo riêng */}
-            {printing && !reasonOpen && !refundReprintId ? (
+            {printing && !invoiceOpen && !refundReprintId ? (
               <View style={styles.printingRow}>
                 <ActivityIndicator size="small" color={theme.brand_primary} />
                 <Txt variant="caption" muted>{t('orders.printing')}</Txt>
               </View>
             ) : null}
-            {reasonOpen ? (
-              <View style={styles.reasonBox}>
-                <Field
-                  label={t('orders.reprintReason')}
-                  placeholder={t('orders.reprintReasonPlaceholder')}
-                  value={reason}
-                  onChangeText={setReason}
-                  maxLength={500}
-                />
-                <View style={styles.reasonActions}>
-                  <Btn label={t('common.cancel')} variant="ghost" onPress={() => setReasonOpen(false)} />
-                  <Btn
-                    label={t('orders.reprintConfirm')}
-                    icon="print"
-                    disabled={!reasonValid || printing}
-                    loading={printing}
-                    onPress={submitReprint}
-                  />
-                </View>
-              </View>
-            ) : (
-              <Btn
-                label={t('orders.reprint')}
-                icon="print"
-                block
-                variant="ghost"
-                onPress={() => setReasonOpen(true)}
-              />
-            )}
+            {/* hoá đơn: mở modal xem PDF backend đã lưu, nút in nằm trong modal */}
+            <Btn label={t('orders.pdf.viewInvoice')} icon="receipt" block variant="ghost" onPress={() => setInvoiceOpen(true)} />
             {approvalRequest?.status === 'PENDING' ? (
               <Txt variant="caption" muted>{t('refund.pendingApproval')}</Txt>
             ) : null}
@@ -619,9 +559,6 @@ const styles = StyleSheet.create({
   reasonActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
   note: { textAlign: 'center' },
   printingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  history: { gap: 6 },
-  historyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  historyMain: { flex: 1 },
   // nhãn đã hoàn + lý do dưới món đã hoàn, thụt vào thẳng với tên món (bỏ qua cột ảnh)
   lineRefund: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingLeft: LINE_TEXT_INSET },
   lineRefundReason: { flexShrink: 1 },

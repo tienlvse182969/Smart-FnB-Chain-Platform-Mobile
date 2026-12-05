@@ -227,6 +227,7 @@
     "searchEmptyHintToday": "Try another keyword, or switch to the last 30 days.",
     "searchEmptyHint": "Try another keyword or filter.",
     "orderCode": "Order #{{code}}",
+    "noteLine": "Note: {{note}}",
     "detailTitle": "Order #{{code}}",
     "cashier": "Cashier",
     "paidTime": "Paid at {{time}}",
@@ -251,7 +252,13 @@
       "failed": "Could not generate the PDF",
       "disabled": "PDF storage is not enabled on the server.",
       "localStorageHint": "The server stores PDFs locally, so the app cannot open them. S3/R2 storage is required.",
-      "loadError": "Could not load the PDF receipt"
+      "loadError": "Could not load the PDF receipt",
+      "viewInvoice": "View invoice",
+      "invoiceTitle": "Invoice · Order #{{code}}",
+      "print": "Print invoice",
+      "loading": "Loading invoice…",
+      "openExternal": "Open PDF",
+      "needsUpdate": "This app version cannot show PDFs in-app yet. Update the app or open it in the browser."
     },
     "printHistory": {
       "title": "Print history",
