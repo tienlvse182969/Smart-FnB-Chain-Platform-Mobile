@@ -2,6 +2,7 @@ import { absoluteAssetUrl, apiClient } from '@/src/lib/api-client';
 import { sizeOf } from '@/src/data/order-utils';
 import type { CartCombo } from '@/src/data/store';
 import type {
+  ComboOptionRule,
   HistoryOrder,
   LineStatus,
   MenuCategory,
@@ -16,6 +17,7 @@ import { mapOptions } from './barista-api';
 
 type ApiOption = {
   id: string;
+  code?: string;
   name: string;
   priceDelta: string;
   isDefault?: boolean;
@@ -89,6 +91,8 @@ type ApiBranchCombo = {
       type: 'FIXED' | 'CHOICE';
       quantity: number;
       fixedSizeCode: string | null;
+      /** Backend cũ không gửi trường này: khi đó chỉ còn `fixedSizeCode`. */
+      optionRules?: ComboOptionRule[] | null;
       choices: {
         menuItemId: string;
         itemName: string;
@@ -120,6 +124,7 @@ function mapCombo({ combo, effectiveAvailable }: ApiBranchCombo): MenuCombo {
       type: c.type,
       quantity: c.quantity,
       fixedSizeCode: c.fixedSizeCode,
+      optionRules: (c.optionRules ?? []).filter((r) => r.mode === 'FIXED' || r.mode === 'BLOCKED'),
       choices: c.choices.map((x) => ({
         menuItemId: x.menuItemId,
         name: x.itemName,
@@ -259,12 +264,14 @@ async function loadMenu(path: '/cashier/context' | '/barista/context'): Promise<
       options: menuItem.optionGroups.map(({ group }) => ({
         // UI uses the literal `size` to highlight Size; API still receives the option UUID.
         id: group.code.toLowerCase() === 'size' ? 'size' : group.id,
+        code: group.code,
         label: group.name,
         required: group.isRequired,
         min: group.minSelections,
         max: group.maxSelections,
         choices: group.options.map((option) => ({
           id: option.id,
+          code: option.code,
           label: option.name,
           priceDelta: Number(option.priceDelta),
           isDefault: option.isDefault ?? false,

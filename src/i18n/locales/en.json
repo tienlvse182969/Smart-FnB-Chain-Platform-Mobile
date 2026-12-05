@@ -145,6 +145,7 @@
     "required": "Required",
     "maxHint": "Choose up to {{max}}",
     "soldOut": "Out",
+    "fixedInCombo": "Set by combo: {{options}}",
     "toppingName": "Toppings",
     "toppingHint": "Up to {{max}}"
   },

@@ -18,6 +18,8 @@ export const SIZE_GROUP_ID = 'size';
 
 export type MenuOptionChoice = {
   id: string;
+  /** mã lựa chọn (vd. `M`): khớp quy tắc "luôn dùng" của combo */
+  code?: string;
   label: string;
   /** giá cộng thêm, ≥ 0 (mục 12.2) */
   priceDelta: number;
@@ -32,6 +34,8 @@ export type MenuOptionChoice = {
 /** BR-14: bắt buộc hay không, số chọn tối thiểu, số chọn tối đa. */
 export type MenuOptionGroup = {
   id: string;
+  /** mã nhóm (vd. `SIZE`, `DUONG`): khớp quy tắc tuỳ chọn của combo */
+  code?: string;
   label: string;
   required: boolean;
   min: number;
@@ -65,14 +69,21 @@ export type MenuComboChoice = {
   available: boolean;
 };
 
+export type ComboOptionRule = { groupCode: string; mode: 'FIXED' | 'BLOCKED'; optionCode?: string | null };
+
 export type MenuComboComponent = {
   id: string;
   name: string;
   type: 'FIXED' | 'CHOICE';
   /** số ly/phần của thành phần trong một combo */
   quantity: number;
-  /** combo cố định size (vd. luôn size M): ẩn nhóm Size khi chọn món */
+  /** combo cố định size (vd. luôn size M): ẩn nhóm Size khi chọn món. Trường cũ, giữ cho backend chưa gửi `optionRules`. */
   fixedSizeCode: string | null;
+  /**
+   * Quy tắc tuỳ chọn của thành phần (khớp theo mã nhóm): FIXED = combo luôn dùng `optionCode`, đã gồm trong giá combo;
+   * BLOCKED = không cho chọn nhóm này. Nhóm có quy tắc bị ẩn khỏi dialog chọn combo; backend tự gắn lựa chọn cố định vào đơn.
+   */
+  optionRules: ComboOptionRule[];
   choices: MenuComboChoice[];
 };
 

@@ -145,6 +145,7 @@
     "required": "Bắt buộc",
     "maxHint": "Chọn tối đa {{max}}",
     "soldOut": "Hết",
+    "fixedInCombo": "Theo combo: {{options}}",
     "toppingName": "Topping",
     "toppingHint": "Tối đa {{max}} phần"
   },
