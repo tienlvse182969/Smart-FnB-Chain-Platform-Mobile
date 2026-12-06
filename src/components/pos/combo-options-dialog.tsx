@@ -79,8 +79,9 @@ const fixedOptionsFor = (item: MenuItem, component: MenuComboComponent): OrderOp
   const rules = component.optionRules ?? [];
   const fixed: { group: MenuItem['options'][number]; code: string }[] = rules.length
     ? rules.flatMap((r) => {
-        const group = r.mode === 'FIXED' && r.optionCode ? item.options.find((g) => !!g.code && sameCode(g.code, r.groupCode)) : undefined;
-        return group ? [{ group, code: r.optionCode! }] : [];
+        if (r.mode !== 'FIXED') return [];
+        const group = item.options.find((g) => !!g.code && sameCode(g.code, r.groupCode));
+        return group ? [{ group, code: r.optionCode }] : [];
       })
     : component.fixedSizeCode
       ? item.options.filter((g) => g.id === SIZE_GROUP_ID).map((group) => ({ group, code: component.fixedSizeCode! }))

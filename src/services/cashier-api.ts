@@ -2,7 +2,6 @@ import { absoluteAssetUrl, apiClient } from '@/src/lib/api-client';
 import { sizeOf } from '@/src/data/order-utils';
 import type { CartCombo } from '@/src/data/store';
 import type {
-  ComboOptionRule,
   HistoryOrder,
   LineStatus,
   MenuCategory,
@@ -12,6 +11,7 @@ import type {
   OrderRefundRef,
   OrderStatus,
   SelectedExtra,
+  ComboOptionRule,
 } from '@/src/data/types';
 import { mapOptions } from './barista-api';
 
@@ -91,8 +91,7 @@ type ApiBranchCombo = {
       type: 'FIXED' | 'CHOICE';
       quantity: number;
       fixedSizeCode: string | null;
-      /** Backend cũ không gửi trường này: khi đó chỉ còn `fixedSizeCode`. */
-      optionRules?: ComboOptionRule[] | null;
+      optionRules?: { groupCode: string; mode: string; optionCode?: string | null }[];
       choices: {
         menuItemId: string;
         itemName: string;
@@ -110,6 +109,19 @@ type CashierContextResponse = {
   combos?: ApiBranchCombo[];
 };
 
+/** Backend cũ chỉ trả `fixedSizeCode`: coi là cố định nhóm SIZE. */
+function mapOptionRules(c: ApiBranchCombo['combo']['components'][number]): ComboOptionRule[] {
+  if (Array.isArray(c.optionRules))
+    return c.optionRules.flatMap((r): ComboOptionRule[] =>
+      r.mode === 'FIXED' && r.optionCode
+        ? [{ groupCode: r.groupCode, mode: 'FIXED', optionCode: r.optionCode }]
+        : r.mode === 'BLOCKED'
+          ? [{ groupCode: r.groupCode, mode: 'BLOCKED' }]
+          : [],
+    );
+  return c.fixedSizeCode ? [{ groupCode: 'SIZE', mode: 'FIXED', optionCode: c.fixedSizeCode }] : [];
+}
+
 function mapCombo({ combo, effectiveAvailable }: ApiBranchCombo): MenuCombo {
   return {
     id: combo.id,
@@ -124,7 +136,7 @@ function mapCombo({ combo, effectiveAvailable }: ApiBranchCombo): MenuCombo {
       type: c.type,
       quantity: c.quantity,
       fixedSizeCode: c.fixedSizeCode,
-      optionRules: (c.optionRules ?? []).filter((r) => r.mode === 'FIXED' || r.mode === 'BLOCKED'),
+      optionRules: mapOptionRules(c),
       choices: c.choices.map((x) => ({
         menuItemId: x.menuItemId,
         name: x.itemName,
