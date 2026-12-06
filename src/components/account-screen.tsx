@@ -6,10 +6,11 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/src/auth/auth-context';
-import { initials, type AvatarAnchor } from '@/src/components/staff-avatar';
+import { type AvatarAnchor } from '@/src/components/staff-avatar';
 import { Btn } from '@/src/components/ui/button';
 import { Icon, IconButton } from '@/src/components/ui/icon';
 import { Segmented } from '@/src/components/ui/segmented';
+import { SettingsRow, SettingsSection } from '@/src/components/ui/settings-list';
 import { toast } from '@/src/components/ui/toast';
 import { Txt } from '@/src/components/ui/txt';
 import { staffByRole } from '@/src/data/mock';
@@ -37,9 +38,8 @@ type AccountProps = {
  * Là overlay trong cây của layout (không dùng `AppModal`/Portal) để mục con còn dùng được
  * các provider của layout, và hộp thoại `AppModal` mở từ bên trong (máy in, ghép màn hình khách)
  * vẫn nổi lên trên.
- * `children` = mục riêng của từng vai trò, hiện ngay dưới thẻ hồ sơ.
- * `settings` = cài đặt thiết bị riêng của vai trò, hiện thành thẻ dưới thẻ Ngôn ngữ.
- */
+ * `children` = nhóm riêng của từng vai trò (`SettingsSection`), hiện ngay dưới thẻ hồ sơ.
+ * `settings` = dòng cài đặt thiết bị riêng của vai trò (`SettingsRow`), nằm trong nhóm Cài đặt, dưới dòng Ngôn ngữ. */
 export function AccountScreen({
   visible,
   onClose,
@@ -201,7 +201,7 @@ function AccountBody({ role, children, settings }: AccountProps) {
               styles.avatar,
               { borderColor: theme.border_color_base, backgroundColor: theme.fill_body },
             ]}>
-            <Txt variant="title">{initials(displayName)}</Txt>
+            <Icon name="employee" size={34} color={theme.color_text_base} />
           </View>
           <Txt variant="h2" numberOfLines={1} style={styles.profileName}>
             {displayName}
@@ -240,43 +240,38 @@ function AccountBody({ role, children, settings }: AccountProps) {
 
         {children}
 
-        <Txt variant="bodyStrong" muted style={styles.sectionTitle}>
-          {t('account.settingsSection')}
-        </Txt>
-        <View style={cardStyle}>
-          <View style={styles.settingRow}>
-            <Icon name="language" size={18} color={theme.color_text_caption} />
-            <View style={styles.settingText}>
-              <Txt variant="body">{t('account.language.label')}</Txt>
-              <Txt variant="tiny" muted>
-                {t('account.language.description')}
-              </Txt>
-            </View>
-          </View>
-          <Segmented<AppLanguage>
-            value={i18n.language as AppLanguage}
-            options={[
-              { value: 'vi', label: t('account.language.vi') },
-              { value: 'en', label: t('account.language.en') },
-            ]}
-            onChange={setAppLanguage}
-            style={styles.languageSegmented}
+        <SettingsSection title={t('account.settingsSection')}>
+          <SettingsRow
+            icon="language"
+            title={t('account.language.label')}
+            subtitle={t('account.language.description')}
+            trailing={
+              <Segmented<AppLanguage>
+                value={i18n.language as AppLanguage}
+                options={[
+                  { value: 'vi', label: t('account.language.vi') },
+                  { value: 'en', label: t('account.language.en') },
+                ]}
+                onChange={setAppLanguage}
+              />
+            }
+          />
+          {settings}
+        </SettingsSection>
+
+        <View style={styles.footer}>
+          <Image source={require('@/assets/logo/logo1.png')} style={styles.logo} resizeMode="contain" />
+          <Txt variant="tiny" muted>
+            {t('account.version', { version: APP_VERSION })}
+          </Txt>
+          <Btn
+            label={t('account.privacyPolicy')}
+            icon="privacy"
+            size="sm"
+            variant="plain"
+            onPress={() => void openPrivacyPolicy()}
           />
         </View>
-        {settings ? <View style={cardStyle}>{settings}</View> : null}
-
-        <Image source={require('@/assets/logo/logo1.png')} style={styles.logo} resizeMode="contain" />
-        <Txt variant="tiny" muted style={styles.version}>
-          {t('account.version', { version: APP_VERSION })}
-        </Txt>
-        <Btn
-          label={t('account.privacyPolicy')}
-          icon="privacy"
-          block
-          variant="plain"
-          style={styles.privacy}
-          onPress={() => void openPrivacyPolicy()}
-        />
     </ScrollView>
   );
 }
@@ -294,7 +289,8 @@ const styles = StyleSheet.create({
   },
   dialogHeader: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, paddingTop: 12 },
   pad: { padding: 16, gap: 8 },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 2, padding: 16, gap: 6, marginBottom: 8 },
+  // bo góc 14 khớp các nhóm cài đặt (`SettingsSection`)
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, padding: 16, gap: 6, marginBottom: 8 },
   profileCard: { alignItems: 'center', paddingVertical: 24, gap: 4 },
   avatar: {
     width: 72,
@@ -308,12 +304,7 @@ const styles = StyleSheet.create({
   // tên in đậm, email nhỏ hơn ở dòng dưới, vai trò nhỏ nhất
   profileName: { textAlign: 'center', fontFamily: fontFamily.bold, fontSize: 22, lineHeight: 28, marginTop: 8 },
   profileRole: { marginTop: 2 },
-  sectionTitle: { marginTop: 12, marginBottom: 6 },
-  settingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  settingText: { flex: 1, gap: 2 },
-  languageSegmented: { marginTop: 12 },
-  privacy: { marginTop: 4 },
   logout: { marginTop: 14 },
-  logo: { width: 160, height: 67, alignSelf: 'center', marginTop: 12 },
-  version: { textAlign: 'center', marginTop: 4 },
+  footer: { alignItems: 'center', gap: 4, marginTop: 24, marginBottom: 4 },
+  logo: { width: 120, height: 50, opacity: 0.85 },
 });

@@ -333,6 +333,20 @@
     "savedAvailable": "Đã đặt \"{{name}}\" có sẵn",
     "savedUnavailable": "Đã đặt \"{{name}}\" không có sẵn"
   },
+  "station": {
+    "section": "Quầy làm việc",
+    "inUse": "Quầy đang dùng",
+    "printer": "máy in {{connection}}",
+    "noPrinter": "chưa cấu hình máy in",
+    "switch": "Đổi quầy",
+    "switchTitle": "Đổi quầy làm việc?",
+    "switchBody": "Bạn sẽ rời {{station}} và chọn lại quầy. Màn hình phía khách của {{station}} sẽ bị ngắt.",
+    "switchCartWarning": "Giỏ hàng đang có {{count}} món chưa chốt đơn. Đổi quầy sẽ xoá giỏ hàng này.",
+    "switchConfirm": "Đổi quầy",
+    "blockedTitle": "Chưa thể đổi quầy",
+    "blockedPendingPayment": "Đơn {{code}} đang chờ khách quét QR thanh toán ở quầy này. Vào màn Bán hàng để thu xong hoặc huỷ thanh toán trước khi đổi quầy.",
+    "displayDisconnected": "Đã ngắt màn hình phía khách của {{station}}"
+  },
   "customerDisplay": {
     "label": "Màn hình khách",
     "section": "Màn hình phía khách",
@@ -379,6 +393,9 @@
     "section": "Máy in hóa đơn",
     "none": "Chưa chọn máy in",
     "noneHint": "Chọn máy in Bluetooth đã ghép đôi, máy in cắm cổng USB hoặc máy in tích hợp sẵn trong máy POS.",
+    "connectedTo": "Đã kết nối {{name}} qua {{transport}}",
+    "connectedBuiltin": "Đã kết nối máy in tích hợp {{name}}",
+    "notConnected": "Chưa kết nối máy in",
     "choose": "Chọn máy in",
     "change": "Đổi máy in",
     "pickTitle": "Chọn máy in",

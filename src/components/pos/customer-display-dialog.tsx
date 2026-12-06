@@ -131,7 +131,7 @@ export function CustomerDisplayDialog() {
 
   if (done) {
     return (
-      <AppModal visible={visible} title={t('customerDisplay.dialog.successTitle')} icon="displayPaired" onClose={onClose}>
+      <AppModal visible={visible} title={t('customerDisplay.dialog.successTitle')} icon="cast" onClose={onClose}>
         <Txt variant="body" muted style={styles.center}>
           {t('customerDisplay.dialog.successHint', { station: stationName })}
         </Txt>
@@ -141,10 +141,10 @@ export function CustomerDisplayDialog() {
   }
 
   return (
-    <AppModal visible={visible} title={t('customerDisplay.dialog.title')} icon="display" onClose={onClose}>
+    <AppModal visible={visible} title={t('customerDisplay.dialog.title')} icon="cast" onClose={onClose}>
       {link.status === 'connected' || link.status === 'disconnected' ? (
         <View style={[styles.current, { borderColor: theme.border_color_thin, backgroundColor: theme.fill_body }]}>
-          <Icon name="displayPaired" size={18} />
+          <Icon name="cast" size={18} />
           <Txt variant="caption" style={styles.feedbackText}>
             {t('customerDisplay.dialog.replaceHint', { station: stationName })}
           </Txt>

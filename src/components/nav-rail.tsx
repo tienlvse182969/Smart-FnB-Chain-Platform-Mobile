@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBrand } from '@/src/branding/branding-context';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
-import { initials, type AvatarAnchor } from './staff-avatar';
+import { type AvatarAnchor } from './staff-avatar';
 import { Icon, type IconName } from './ui/icon';
 import { Txt } from './ui/txt';
 
@@ -193,13 +193,14 @@ export function NavRail({
         <View style={styles.footer}>
           <Pressable
             ref={avatarRef}
+            accessibilityLabel={staffName}
             onPress={pressAvatar}
             style={[
               styles.avatar,
               { borderColor: theme.border_color_base },
               staffActive && { backgroundColor: theme.fill_tap },
             ]}>
-            <Txt variant="label">{initials(staffName)}</Txt>
+            <Icon name="employee" size={18} color={theme.color_text_base} />
           </Pressable>
           {!compact ? (
             <Txt variant="tiny" muted numberOfLines={1} style={styles.staffName}>

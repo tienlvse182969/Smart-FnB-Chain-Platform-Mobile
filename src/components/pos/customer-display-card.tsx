@@ -1,21 +1,16 @@
 import { Switch } from '@ant-design/react-native';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
 
-import { Btn } from '@/src/components/ui/button';
-import { Icon } from '@/src/components/ui/icon';
-import { Txt } from '@/src/components/ui/txt';
+import { SettingsGroup, SettingsRow } from '@/src/components/ui/settings-list';
 import { isPairingMock } from '@/src/services/display-pairing-api';
 import { useCustomerDisplay } from '@/src/stations/customer-display-context';
-import { useAppTheme } from '@/src/theme/use-theme';
 
 const DANGER = '#C0392B';
 
-/** Mục "Màn hình phía khách" trong Tài khoản của thu ngân: trạng thái ghép của quầy + nút ghép. */
+/** Các dòng "Màn hình phía khách" (trong nhóm Quầy làm việc ở Tài khoản thu ngân): trạng thái ghép + nút ghép. */
 export function CustomerDisplayCard() {
-  const theme = useAppTheme();
   const { t, i18n } = useTranslation();
-  const { station, link, openPairing, simulateDisconnected, setSimulateDisconnected } = useCustomerDisplay();
+  const { link, openPairing, simulateDisconnected, setSimulateDisconnected } = useCustomerDisplay();
 
   const paired = link.status === 'connected' || link.status === 'disconnected';
   const pairedAt = paired
@@ -26,67 +21,35 @@ export function CustomerDisplayCard() {
         month: '2-digit',
       })
     : null;
+  const status =
+    link.status === 'loading'
+      ? t('customerDisplay.status.loading')
+      : link.status === 'unpaired'
+        ? t('customerDisplay.status.unpaired')
+        : `${t(`customerDisplay.status.${link.status}`)} · ${t('customerDisplay.pairedAt', { time: pairedAt })}`;
 
   return (
-    <>
-      <Txt variant="bodyStrong" muted style={styles.sectionTitle}>
-        {t('customerDisplay.section')}
-      </Txt>
-      <View style={[styles.card, { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin }]}>
-        <View style={styles.row}>
-          <Icon
-            name={link.status === 'connected' ? 'displayPaired' : link.status === 'disconnected' ? 'displayOff' : 'display'}
-            size={18}
-            color={link.status === 'disconnected' ? DANGER : theme.color_text_base}
-          />
-          <View style={styles.text}>
-            <Txt variant="body">{station?.name}</Txt>
-            <Txt variant="tiny" muted={link.status !== 'disconnected'} color={link.status === 'disconnected' ? DANGER : undefined}>
-              {link.status === 'loading'
-                ? t('customerDisplay.status.loading')
-                : link.status === 'unpaired'
-                  ? t('customerDisplay.status.unpairedLong')
-                  : `${t(`customerDisplay.status.${link.status}`)} · ${t('customerDisplay.pairedAt', { time: pairedAt })}`}
-            </Txt>
-          </View>
-        </View>
+    <SettingsGroup>
+      {/* chỉ hiện trạng thái ghép; quầy đã có ở dòng quầy phía trên */}
+      <SettingsRow
+        icon="cast"
+        tileColor={link.status === 'disconnected' ? DANGER : undefined}
+        title={t('customerDisplay.pairCta')}
+        subtitle={status}
+        subtitleColor={link.status === 'disconnected' ? DANGER : undefined}
+        // bấm cả dòng → mở thẳng hộp nhập mã 6 số
+        onPress={openPairing}
+        disabled={link.status === 'loading'}
+      />
 
-        <Btn
-          label={paired ? t('customerDisplay.pairAnother') : t('customerDisplay.pairCta')}
-          icon="display"
-          variant={paired ? 'ghost' : 'primary'}
-          block
-          disabled={link.status === 'loading'}
-          onPress={openPairing}
-          style={styles.button}
+      {paired && isPairingMock ? (
+        <SettingsRow
+          icon="cast"
+          title={t('customerDisplay.simulateDisconnect')}
+          subtitle={t('customerDisplay.simulateDisconnectHint')}
+          trailing={<Switch checked={simulateDisconnected} onChange={setSimulateDisconnected} />}
         />
-        {paired ? (
-          <Txt variant="tiny" muted>
-            {t('customerDisplay.replaceNote')}
-          </Txt>
-        ) : null}
-
-        {paired && isPairingMock ? (
-          <View style={[styles.row, styles.simulate, { borderTopColor: theme.border_color_thin }]}>
-            <View style={styles.text}>
-              <Txt variant="body">{t('customerDisplay.simulateDisconnect')}</Txt>
-              <Txt variant="tiny" muted>
-                {t('customerDisplay.simulateDisconnectHint')}
-              </Txt>
-            </View>
-            <Switch checked={simulateDisconnected} onChange={setSimulateDisconnected} />
-          </View>
-        ) : null}
-      </View>
-    </>
+      ) : null}
+    </SettingsGroup>
   );
 }
-
-const styles = StyleSheet.create({
-  sectionTitle: { marginTop: 12, marginBottom: 6 },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 2, padding: 16, gap: 6, marginBottom: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  text: { flex: 1, gap: 2 },
-  button: { marginTop: 10 },
-  simulate: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 10, paddingTop: 12 },
-});
