@@ -136,9 +136,6 @@
     "noResultsHint": "Try another keyword or pick \"All\".",
     "comboTab": "Combos"
   },
-  "comboOptionsDialog": {
-    "fixed": "Fixed in combo: {{value}}"
-  },
   "itemOptionsDialog": {
     "qtyLabel": "Quantity",
     "noteLabel": "Note for the kitchen & bar",
@@ -148,6 +145,7 @@
     "required": "Required",
     "maxHint": "Choose up to {{max}}",
     "soldOut": "Out",
+    "fixedInCombo": "Set by combo: {{options}}",
     "toppingName": "Toppings",
     "toppingHint": "Up to {{max}}"
   },
@@ -238,14 +236,11 @@
     "cancelledReason": "Reason: {{reason}}",
     "printFailedToast": "Print failed, check the printer",
     "loadError": "Could not load orders",
-    "reprintReason": "Reprint reason",
-    "reprintReasonPlaceholder": "e.g. paper jam, customer request",
-    "reprintConfirm": "Reprint",
     "reprintFailed": "Could not reprint the bill",
     "printing": "Printing…",
     "pdf": {
+      "language": "Print language",
       "title": "PDF payment receipt",
-      "view": "View / print PDF",
       "retry": "Regenerate PDF",
       "refresh": "Refresh",
       "generating": "Generating PDF…",
@@ -253,7 +248,7 @@
       "disabled": "PDF storage is not enabled on the server.",
       "localStorageHint": "The server stores PDFs locally, so the app cannot open them. S3/R2 storage is required.",
       "loadError": "Could not load the PDF receipt",
-      "viewInvoice": "View invoice",
+      "viewInvoice": "View payment invoice",
       "invoiceTitle": "Invoice · Order #{{code}}",
       "print": "Print invoice",
       "loading": "Loading invoice…",
@@ -512,9 +507,12 @@
     "badge": "Refunded {{amount}}",
     "todayOnlyNote": "Only orders paid today can be refunded in cash. For older orders, ask the manager.",
     "pdf": {
-      "title": "PDF refund slip",
       "index": "Refund {{index}}",
       "reprint": "Reprint refund slip",
+      "view": "View refund slip",
+      "reload": "Reload refund slip",
+      "dialogTitle": "Refund slip · Order #{{code}}",
+      "loading": "Loading refund slip…",
       "reprinted": "Refund slip reprinted",
       "notFound": "No refund slip PDF found on the server for this order yet."
     }

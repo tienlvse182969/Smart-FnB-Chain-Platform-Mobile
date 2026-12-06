@@ -136,9 +136,6 @@
     "noResultsHint": "Thử từ khoá khác hoặc chọn \"Tất cả\".",
     "comboTab": "Combo"
   },
-  "comboOptionsDialog": {
-    "fixed": "Cố định trong combo: {{value}}"
-  },
   "itemOptionsDialog": {
     "qtyLabel": "Số lượng",
     "noteLabel": "Ghi chú cho bếp & pha chế",
@@ -148,6 +145,7 @@
     "required": "Bắt buộc",
     "maxHint": "Chọn tối đa {{max}}",
     "soldOut": "Hết",
+    "fixedInCombo": "Theo combo: {{options}}",
     "toppingName": "Topping",
     "toppingHint": "Tối đa {{max}} phần"
   },
@@ -238,14 +236,11 @@
     "cancelledReason": "Lý do huỷ: {{reason}}",
     "printFailedToast": "In thất bại, kiểm tra máy in",
     "loadError": "Không thể tải danh sách đơn",
-    "reprintReason": "Lý do in lại",
-    "reprintReasonPlaceholder": "Ví dụ: giấy kẹt, khách yêu cầu",
-    "reprintConfirm": "In lại",
     "reprintFailed": "Không thể in lại bill",
     "printing": "Đang in…",
     "pdf": {
+      "language": "Ngôn ngữ in",
       "title": "Phiếu thanh toán PDF",
-      "view": "Xem / in PDF",
       "retry": "Tạo lại PDF",
       "refresh": "Làm mới",
       "generating": "Đang tạo PDF…",
@@ -253,7 +248,7 @@
       "disabled": "Máy chủ chưa bật tính năng lưu PDF.",
       "localStorageHint": "Máy chủ đang lưu PDF cục bộ nên chưa mở được trên app. Cần cấu hình kho S3/R2.",
       "loadError": "Không thể tải phiếu PDF",
-      "viewInvoice": "Xem hoá đơn",
+      "viewInvoice": "Xem hoá đơn thanh toán",
       "invoiceTitle": "Hoá đơn · Đơn #{{code}}",
       "print": "In hoá đơn",
       "loading": "Đang tải hoá đơn…",
@@ -512,9 +507,12 @@
     "badge": "Đã hoàn {{amount}}",
     "todayOnlyNote": "Chỉ hoàn được tiền mặt cho đơn thanh toán hôm nay. Đơn ngày trước vui lòng báo Quản lý.",
     "pdf": {
-      "title": "Phiếu hoàn tiền PDF",
       "index": "Lượt hoàn {{index}}",
       "reprint": "In lại phiếu hoàn",
+      "view": "Xem phiếu hoàn tiền",
+      "reload": "Tải lại phiếu hoàn tiền",
+      "dialogTitle": "Phiếu hoàn tiền · Đơn #{{code}}",
+      "loading": "Đang tải phiếu hoàn…",
       "reprinted": "Đã in lại phiếu hoàn tiền",
       "notFound": "Chưa tìm thấy PDF phiếu hoàn tiền của đơn này trên máy chủ."
     }

@@ -21,6 +21,7 @@ import {
   type PrintFailure,
 } from '@/src/services/printer/printer-core';
 import { printOrderReceipt } from '@/src/services/printer/print-service';
+import { currentReceiptLocale, type ReceiptLocale } from '@/src/services/printer/receipt-labels';
 import { assignPager, PAGER_MAX, pagerErrorMessage, parsePagerNumber } from '@/src/services/pager-api';
 import { useStation } from '@/src/stations/station-context';
 import { fontFamily } from '@/src/theme/typography';
@@ -30,6 +31,7 @@ import { Field } from '@/src/components/ui/field';
 import { Txt } from '@/src/components/ui/txt';
 import { Segmented } from '@/src/components/ui/segmented';
 import { PagerPanel } from './pager-panel';
+import { ReceiptPdfPreview } from './receipt-pdf-section';
 import { PrintErrorDialog } from './print-error-dialog';
 import {
   type DisplaySnapshot,
@@ -44,6 +46,9 @@ import {
 
 type PaymentTab = 'cash' | 'qr';
 type PrintState = 'idle' | 'printing' | 'done' | 'failed' | 'unconfigured' | 'skipped';
+
+/** Vùng xem PDF bill ở màn thành công: đủ thấy phần đầu bill, cuộn riêng để xem hết mà không đẩy mất nút "Đơn mới". */
+const BILL_PREVIEW_MAX_HEIGHT = 420;
 
 /** Gợi ý tiền khách đưa lớn hơn mức này bị ẩn (tránh gợi ý vô lý như 45.000.000). */
 const MAX_SUGGESTED_TENDER = 10_000_000;
@@ -82,6 +87,8 @@ export function ServerCheckoutDialog({
   const [tableInput, setTableInput] = useState('');
   const [tableError, setTableError] = useState<string | null>(null);
   const [assigningTable, setAssigningTable] = useState(false);
+  /** Ngôn ngữ bill chọn cạnh ô số bàn (vd. khách nước ngoài cần bản tiếng Anh); mặc định ngôn ngữ app. */
+  const [printLocale, setPrintLocale] = useState<ReceiptLocale>(currentReceiptLocale);
   const recheckRunning = useRef(false);
   /** PrintJob backend tạo khi thu tiền mặt; nhánh PayOS không có nên tự tìm theo đơn. */
   const printJobIds = useRef<string[] | undefined>(undefined);
@@ -105,6 +112,7 @@ export function ServerCheckoutDialog({
     setTableInput(order?.pagerNumber != null ? String(order.pagerNumber) : '');
     setTableError(null);
     setAssigningTable(false);
+    setPrintLocale(currentReceiptLocale());
     if (!order || !user || !selectedStation) return;
     if (order.paymentStatus === 'PAID') {
       setPaidOrder(order);
@@ -127,7 +135,7 @@ export function ServerCheckoutDialog({
       setPrintState('printing');
       setPrintError(null);
       try {
-        await printOrderReceipt(orderId, selectedStation, printJobIds.current);
+        await printOrderReceipt(orderId, selectedStation, printJobIds.current, printLocale);
         if (run !== printRun.current) return;
         setPrintState('done');
         // mask=false để toast không chặn thu ngân bấm "Đơn mới"
@@ -143,7 +151,7 @@ export function ServerCheckoutDialog({
         }
       }
     },
-    [selectedStation, t],
+    [selectedStation, t, printLocale],
   );
 
   /**
@@ -525,6 +533,21 @@ export function ServerCheckoutDialog({
                 accessibilityLabel={t('pager.label')}
               />
               {tableError ? <Txt variant="caption" color="#C0392B">{tableError}</Txt> : null}
+              <View style={styles.languageRow}>
+                <Txt variant="caption" muted>
+                  {t('orders.pdf.language')}
+                </Txt>
+                <Segmented<ReceiptLocale>
+                  value={printLocale}
+                  options={[
+                    { value: 'vi', label: t('account.language.vi') },
+                    { value: 'en', label: t('account.language.en') },
+                  ]}
+                  onChange={(next) => {
+                    if (printState !== 'printing') setPrintLocale(next);
+                  }}
+                />
+              </View>
             </View>
           ) : (
             <PagerPanel
@@ -554,6 +577,13 @@ export function ServerCheckoutDialog({
               <Btn label={t('checkout.reprint')} icon="print" variant="ghost" onPress={() => void printBill(paidOrder.id)} />
             </>
           ) : null}
+          {/* đã qua bước số bàn: hiện đúng PDF bill backend lưu (như "Xem hoá đơn thanh toán" ở lịch sử đơn), theo
+              ngôn ngữ đã chọn; số bàn đã gán trước khi in nên có trên bản lưu */}
+          {showPrintStep ? null : (
+            <View style={styles.billPreview}>
+              <ReceiptPdfPreview orderId={paidOrder.id} locale={printLocale} maxHeight={BILL_PREVIEW_MAX_HEIGHT} />
+            </View>
+          )}
         </ScrollView>
       ) : (
         <View style={styles.body}>
@@ -703,7 +733,9 @@ const styles = StyleSheet.create({
   qrFrame: { padding: 12, borderRadius: 8, backgroundColor: '#FFF' },
   scroll: { maxHeight: 620 },
   success: { alignItems: 'center', gap: 10, paddingVertical: 12 },
+  billPreview: { alignSelf: 'stretch', alignItems: 'center' },
   tableStep: { alignSelf: 'stretch', gap: 8 },
+  languageRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   printError: { textAlign: 'center' },
   confirmText: { textAlign: 'center' },
 });

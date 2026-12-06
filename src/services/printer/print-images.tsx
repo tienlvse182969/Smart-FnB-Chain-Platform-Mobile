@@ -4,6 +4,7 @@ import { BillSheet, TestSheet } from '@/src/components/pos/print-sheets';
 import { renderToPrintImages } from '@/src/components/pos/receipt-print-host';
 import { absoluteLogoUrl } from '@/src/services/branding-api';
 import type { OrderReceipt } from '@/src/services/cashier-api';
+import type { ReceiptLocale } from './receipt-labels';
 
 /** Chờ tải logo tối đa chừng này rồi vẫn in (logo chưa về thì phiếu chỉ thiếu logo). */
 const LOGO_PREFETCH_MS = 3_000;
@@ -32,9 +33,9 @@ async function prefetchLogo(logoUrl: string | null | undefined): Promise<number 
 }
 
 /** Hoá đơn một phiếu duy nhất (logo quán, số bàn, wifi, QR đánh giá) thành ảnh PNG (base64) để in. */
-export async function renderReceiptImages(receipt: OrderReceipt) {
+export async function renderReceiptImages(receipt: OrderReceipt, locale?: ReceiptLocale) {
   const logoRatio = await prefetchLogo(receipt.seller.logoUrl);
-  return renderToPrintImages([<BillSheet key="bill" receipt={receipt} logoRatio={logoRatio} />]);
+  return renderToPrintImages([<BillSheet key="bill" receipt={receipt} logoRatio={logoRatio} locale={locale} />]);
 }
 
 export function renderTestImages() {

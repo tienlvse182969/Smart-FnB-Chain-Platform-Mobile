@@ -8,20 +8,22 @@ import {
   extrasTotal,
   optionsFromSelection,
   selectionErrors,
+  optionLabel,
   type OptionSelection,
 } from '@/src/data/order-utils';
 import { useStore, type CartComboComponent } from '@/src/data/store';
 import {
+  SIZE_GROUP_ID,
   type MenuCombo,
   type MenuComboComponent,
   type MenuItem,
-  type MenuOptionGroup,
   type OrderOption,
 } from '@/src/data/types';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { AppModal } from '../ui/app-modal';
 import { Field } from '../ui/field';
+import { Icon } from '../ui/icon';
 import { Stepper } from '../ui/stepper';
 import { Txt } from '../ui/txt';
 import { useScrollToEndOnKeyboard } from '../ui/use-keyboard';
@@ -53,30 +55,51 @@ type ComponentState = {
   extras: ExtraSelection;
 };
 
-const ruleFor = (group: MenuOptionGroup, component: MenuComboComponent) => {
-  const code = (group.code ?? group.id).toUpperCase();
-  return component.optionRules.find((r) => r.groupCode.toUpperCase() === code);
+const sameCode = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+/** Mã nhóm để khớp quy tắc combo; nhóm thiếu `code` thì dùng `id`. */
+const groupCode = (g: MenuItem['options'][number]) => g.code ?? g.id;
+
+/**
+ * Bỏ khỏi món các nhóm tuỳ chọn có quy tắc trong combo, để thu ngân không chọn được và không tính giá của chúng:
+ * - "Luôn dùng" (FIXED): lựa chọn cố định đã gồm trong giá combo, backend tự gắn vào đơn.
+ * - "Không cho chọn" (BLOCKED): backend từ chối đơn nếu có lựa chọn của nhóm này.
+ * Backend cũ chưa gửi `optionRules` thì chỉ còn `fixedSizeCode`: ẩn nhóm Size như trước.
+ */
+const itemForComponent = (item: MenuItem, component: MenuComboComponent): MenuItem => {
+  const rules = component.optionRules ?? [];
+  const ruled = (g: MenuItem['options'][number]) =>
+    rules.some((r) => sameCode(r.groupCode, groupCode(g))) ||
+    (!!component.fixedSizeCode && g.id === SIZE_GROUP_ID);
+  return item.options.some(ruled) ? { ...item, options: item.options.filter((g) => !ruled(g)) } : item;
 };
 
-/** Nhóm có quy tắc (cố định / không áp dụng) không hiện để chọn; nhóm còn lại khách tự chọn như món lẻ. */
-const itemForComponent = (item: MenuItem, component: MenuComboComponent): MenuItem =>
-  component.optionRules.length ? { ...item, options: item.options.filter((g) => !ruleFor(g, component)) } : item;
-
-/** Lựa chọn cố định của combo: hiện trên dòng giỏ hàng, giá 0 vì đã gồm trong giá combo. Backend tự gán và kiểm lại. */
-function fixedOptions(item: MenuItem, component: MenuComboComponent): OrderOption[] {
-  return item.options.flatMap((g) => {
-    const rule = ruleFor(g, component);
-    if (rule?.mode !== 'FIXED') return [];
-    const choice = g.choices.find((c) => (c.code ?? c.label) === rule.optionCode);
+/**
+ * Lựa chọn "luôn dùng" của thành phần trên món đang chọn (vd. Kích cỡ M), giá cộng thêm 0 vì đã gồm trong giá combo.
+ * Đưa vào tuỳ chọn của dòng giỏ để thu ngân và khách thấy; backend nhận đúng mã này và cũng tính 0đ.
+ */
+const fixedOptionsFor = (item: MenuItem, component: MenuComboComponent): OrderOption[] => {
+  const rules = component.optionRules ?? [];
+  const fixed: { group: MenuItem['options'][number]; code: string }[] = rules.length
+    ? rules.flatMap((r) => {
+        if (r.mode !== 'FIXED') return [];
+        const group = item.options.find((g) => sameCode(groupCode(g), r.groupCode));
+        return group ? [{ group, code: r.optionCode }] : [];
+      })
+    : component.fixedSizeCode
+      ? item.options.filter((g) => g.id === SIZE_GROUP_ID).map((group) => ({ group, code: component.fixedSizeCode! }))
+      : [];
+  return fixed.flatMap(({ group, code }) => {
+    // `code` của lựa chọn khớp đúng như backend (so sánh phân biệt hoa thường); lựa chọn thiếu `code` thì so theo tên
+    const choice = group.choices.find((c) => (c.code ?? c.label) === code);
     return choice
-      ? [{ groupId: g.id, groupLabel: g.label, choiceId: choice.id, label: choice.label, priceDelta: 0, isDefault: true }]
+      ? [{ groupId: group.id, groupLabel: group.label, choiceId: choice.id, label: choice.label, priceDelta: 0, isDefault: !!choice.isDefault }]
       : [];
   });
-}
+};
 
-/** Mô tả quy tắc cố định để thu ngân thấy, vd. "Size: L". */
-const fixedLabel = (item: MenuItem, component: MenuComboComponent) =>
-  fixedOptions(item, component).map((o) => `${o.groupLabel}: ${o.label}`).join(' · ');
+/** Chữ hiện dưới tên thành phần, vd. "Kích cỡ: M · Đá: Ít đá"; rỗng khi thành phần không có lựa chọn cố định. */
+const fixedLabel = (item: MenuItem | undefined, component: MenuComboComponent) =>
+  item ? fixedOptionsFor(item, component).map(optionLabel).join(' · ') : '';
 
 function initialChoice(component: MenuComboComponent) {
   return (
@@ -167,7 +190,8 @@ export function ComboOptionsDialog({
         continue;
       }
       const item = itemForComponent(base, c);
-      const options = [...fixedOptions(base, c), ...optionsFromSelection(item, part.options)];
+      // lựa chọn "luôn dùng" của combo đứng trước (giá 0), rồi tới lựa chọn thu ngân chọn
+      const options = [...fixedOptionsFor(base, c), ...optionsFromSelection(item, part.options)];
       const extras = extrasFromSelection(item, part.extras);
       if (selectionErrors(item, part.options, isOptionAvailable).length || extrasInvalid(item, part.extras)) ok = false;
       const deltas = options.reduce((s, o) => s + o.priceDelta, 0) + extrasTotal(extras);
@@ -246,10 +270,14 @@ export function ComboOptionsDialog({
                   {c.type === 'CHOICE' ? c.name : (c.choices[0]?.name ?? c.name)}
                   {qtySuffix}
                 </Txt>
-                {base && fixedLabel(base, c) ? (
-                  <Txt variant="caption" muted>
-                    {t('comboOptionsDialog.fixed', { value: fixedLabel(base, c) })}
-                  </Txt>
+                {fixedLabel(base, c) ? (
+                  // nhóm "luôn dùng" bị ẩn khỏi danh sách chọn: ghi rõ combo đã chọn sẵn gì để thu ngân báo khách
+                  <View style={styles.fixedRow}>
+                    <Icon name="lock" size={13} color={theme.color_text_caption} />
+                    <Txt variant="caption" muted style={styles.fixedText}>
+                      {t('itemOptionsDialog.fixedInCombo', { options: fixedLabel(base, c) })}
+                    </Txt>
+                  </View>
                 ) : null}
                 {wide && item && part ? (
                   // màn rộng: danh sách món đứng đầu cột trái, các nhóm tuỳ chọn + topping chia vào 2 cột
@@ -313,4 +341,6 @@ const styles = StyleSheet.create({
   componentBody: { flex: 1, gap: 4, minHeight: 56, justifyContent: 'center' },
   // tên thành phần / món cố định to và đậm hơn các tuỳ chọn bên dưới
   componentName: { fontFamily: fontFamily.semibold },
+  fixedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  fixedText: { flexShrink: 1 },
 });

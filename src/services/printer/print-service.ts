@@ -13,6 +13,7 @@ import type { PosStation } from '@/src/services/stations-api';
 import { renderReceiptImages, renderTestImages } from './print-images';
 import { loadPrinterConfig, PrinterNotConfiguredError, type PrinterConfig } from './printer-core';
 import { buildRasterPayload } from './raster';
+import type { ReceiptLocale } from './receipt-labels';
 import {
   buildReceiptPayload,
   buildRefundPayload,
@@ -44,25 +45,29 @@ async function resolvePrinter(station: PosStation | null): Promise<PrinterConfig
  * để bản in và bản lưu thống nhất. Không lấy được (PDF tắt/chưa tạo được, mạng chậm...) thì dựng phiếu cục bộ; vẫn
  * không dựng được thì in chữ không dấu — bill luôn ra giấy (BR-21). Chế độ chữ giữ nguyên vì là lựa chọn riêng của máy in.
  */
-async function buildPayload(receipt: OrderReceipt, mode: PrinterConfig['printMode']): Promise<Payload> {
+async function buildPayload(
+  receipt: OrderReceipt,
+  mode: PrinterConfig['printMode'],
+  locale?: ReceiptLocale,
+): Promise<Payload> {
   if (mode === 'image') {
     try {
-      const pdfImage = await getReceiptPrintImage(receipt.orderId);
+      const pdfImage = await getReceiptPrintImage(receipt.orderId, locale);
       return { data: buildRasterPayload([pdfImage]), chunkDelayMs: IMAGE_CHUNK_DELAY_MS };
     } catch (failure) {
       console.warn('Không lấy được ảnh bill từ PDF của máy chủ, in bill dựng cục bộ:', failure);
     }
     try {
-      return { data: buildRasterPayload(await renderReceiptImages(receipt)), chunkDelayMs: IMAGE_CHUNK_DELAY_MS };
+      return { data: buildRasterPayload(await renderReceiptImages(receipt, locale)), chunkDelayMs: IMAGE_CHUNK_DELAY_MS };
     } catch (failure) {
       console.warn('Không dựng được ảnh bill, chuyển sang in chữ không dấu:', failure);
     }
   }
-  return { data: buildReceiptPayload(receipt), chunkDelayMs: 0 };
+  return { data: buildReceiptPayload(receipt, locale), chunkDelayMs: 0 };
 }
 
-async function print(printer: PrinterConfig, receipt: OrderReceipt) {
-  const { data, chunkDelayMs } = await buildPayload(receipt, printer.printMode);
+async function print(printer: PrinterConfig, receipt: OrderReceipt, locale?: ReceiptLocale) {
+  const { data, chunkDelayMs } = await buildPayload(receipt, printer.printMode, locale);
   await sendToPrinter(printer, data, chunkDelayMs);
 }
 
@@ -103,17 +108,33 @@ async function printAndReport(jobIds: string[], run: () => Promise<void>) {
   await reportJobs(jobIds);
 }
 
-/** In hoá đơn (một phiếu) từ dữ liệu receipt có sẵn (dùng cho in lại); `jobIds` là các PrintJob backend đã tạo. */
-export async function printReceipt(receipt: OrderReceipt, station: PosStation | null, jobIds: string[] = []) {
-  await printAndReport(jobIds, async () => print(await resolvePrinter(station), receipt));
+/**
+ * In hoá đơn (một phiếu) từ dữ liệu receipt có sẵn (dùng cho in lại); `jobIds` là các PrintJob backend đã tạo.
+ * `locale` là ngôn ngữ thu ngân chọn trong modal xem hoá đơn; thiếu thì theo ngôn ngữ app.
+ */
+export async function printReceipt(
+  receipt: OrderReceipt,
+  station: PosStation | null,
+  jobIds: string[] = [],
+  locale?: ReceiptLocale,
+) {
+  await printAndReport(jobIds, async () => print(await resolvePrinter(station), receipt, locale));
 }
 
-/** Lấy receipt từ backend rồi in; không truyền `jobIds` thì tự tìm job đang chờ của đơn. */
-export async function printOrderReceipt(orderId: string, station: PosStation | null, jobIds?: string[]) {
+/**
+ * Lấy receipt từ backend rồi in; không truyền `jobIds` thì tự tìm job đang chờ của đơn. `locale` là ngôn ngữ thu ngân
+ * chọn cạnh ô số bàn sau khi thanh toán; thiếu thì theo ngôn ngữ app.
+ */
+export async function printOrderReceipt(
+  orderId: string,
+  station: PosStation | null,
+  jobIds?: string[],
+  locale?: ReceiptLocale,
+) {
   const ids = jobIds ?? (await openPrintJobIds(orderId));
   await printAndReport(ids, async () => {
     const printer = await resolvePrinter(station);
-    await print(printer, await getOrderReceipt(orderId));
+    await print(printer, await getOrderReceipt(orderId), locale);
   });
 }
 
@@ -124,6 +145,8 @@ export type RefundSlipPrintJob = {
   /** Chỉ dùng khi phải in bản chữ dự phòng (không lấy được ảnh từ PDF hoặc máy in đang ở chế độ chữ). */
   header: RefundSlipHeader;
   printLogId?: string;
+  /** Ngôn ngữ thu ngân chọn trong modal xem phiếu hoàn; thiếu thì theo ngôn ngữ app. */
+  locale?: ReceiptLocale;
 };
 
 const REFUND_IMAGE_ATTEMPTS = 3;
@@ -133,10 +156,10 @@ const REFUND_IMAGE_RETRY_MS = 1_500;
  * Ảnh in render từ PDF phiếu hoàn đã lưu. Ngay sau khi hoàn tiền PDF có thể còn đang tạo (404/409) nên thử lại vài
  * lần; lỗi khác (hết thời gian, mạng...) thì bỏ luôn để in bản chữ dự phòng.
  */
-async function refundPdfImage(orderId: string, refundId: string) {
+async function refundPdfImage(orderId: string, refundId: string, locale?: ReceiptLocale) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await getRefundPrintImage(orderId, refundId);
+      return await getRefundPrintImage(orderId, refundId, locale);
     } catch (failure) {
       const pending = failure instanceof ApiError && (failure.status === 404 || failure.status === 409);
       if (!pending || attempt >= REFUND_IMAGE_ATTEMPTS) throw failure;
@@ -145,16 +168,16 @@ async function refundPdfImage(orderId: string, refundId: string) {
   }
 }
 
-/** Phiếu chữ không dấu dựng từ dữ liệu cố định của lượt hoàn — chỉ dùng khi không in được từ PDF. */
+/**
+ * Phiếu chữ không dấu dựng từ dữ liệu cố định của lượt hoàn — chỉ dùng khi không in được từ PDF. Bill của đơn cho đầu
+ * phiếu, chi tiết món và tổng đã thu như PDF; tải bill lỗi thì vẫn in với phần có được.
+ */
 async function refundTextPayload(job: RefundSlipPrintJob): Promise<Payload> {
-  const refund = await getCashRefundReceipt(job.orderId, job.refundId);
-  let header = job.header;
-  if (!header.branchName) {
-    // bill của đơn chưa tải được ở màn chi tiết: lấy lại để phiếu có tên quán / chi nhánh
-    const receipt = await getOrderReceipt(job.orderId).catch(() => null);
-    if (receipt) header = { ...header, sellerName: receipt.seller.name, branchName: receipt.seller.branchName };
-  }
-  return { data: buildRefundPayload(refund, header), chunkDelayMs: 0 };
+  const [refund, receipt] = await Promise.all([
+    getCashRefundReceipt(job.orderId, job.refundId),
+    getOrderReceipt(job.orderId).catch(() => null),
+  ]);
+  return { data: buildRefundPayload(refund, job.header, receipt, job.locale), chunkDelayMs: 0 };
 }
 
 /**
@@ -170,7 +193,7 @@ export async function printRefundSlip(job: RefundSlipPrintJob, station: PosStati
     if (printer.printMode === 'image') {
       try {
         payload = {
-          data: buildRasterPayload([await refundPdfImage(job.orderId, job.refundId)]),
+          data: buildRasterPayload([await refundPdfImage(job.orderId, job.refundId, job.locale)]),
           chunkDelayMs: IMAGE_CHUNK_DELAY_MS,
         };
       } catch (reason) {

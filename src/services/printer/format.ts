@@ -1,3 +1,5 @@
+import { receiptLabels, type ReceiptLocale } from './receipt-labels';
+
 /** `unit` là 'd' cho chữ ASCII không dấu, 'đ' cho bill dạng ảnh. */
 export function money(value: string | number, unit = 'd') {
   return `${String(Math.round(Number(value))).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${unit}`;
@@ -13,11 +15,17 @@ export function dateTime(iso: string | null) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** Giờ in trên bill giống bill PDF của backend (`toLocaleString('vi-VN')`): "22:15:50 4/12/2026". */
-export function receiptTime(iso: string | null) {
+/**
+ * Giờ in trên bill giống bill PDF của backend: tiếng Việt (`toLocaleString('vi-VN')`) "22:15:50 4/12/2026", tiếng Anh
+ * (`toLocaleString('en-GB')`) "04/12/2026, 22:15:50".
+ */
+export function receiptTime(iso: string | null, locale: ReceiptLocale = 'vi') {
   if (!iso) return '';
   const d = new Date(iso);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return locale === 'en'
+    ? `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}, ${time}`
+    : `${time} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
 }
 
 /**
@@ -34,6 +42,24 @@ export function wifiQrPayload(name: string | null | undefined, password: string 
   return secret ? `WIFI:T:WPA;S:${escape(ssid)};P:${escape(secret)};;` : `WIFI:T:nopass;S:${escape(ssid)};;`;
 }
 
-export function methodLabel(method: string) {
-  return method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản QR';
+/**
+ * Tên chi nhánh in ở đầu bill / phiếu hoàn. Tiếng Việt: "Chi nhánh Smart F&B Nguyễn Huệ" (tên đã bắt đầu bằng
+ * "Chi nhánh" thì giữ nguyên). Tiếng Anh: "Smart F&B Nguyễn Huệ Branch" (bỏ "Chi nhánh" ở đầu nếu có; tên đã kết thúc
+ * bằng "Branch" thì giữ nguyên). Giống `branchLabel` của bill PDF backend (`receipt-labels.ts`).
+ */
+export function branchLabel(name: string | null | undefined, locale: ReceiptLocale = 'vi') {
+  const value = name?.trim().normalize('NFC') ?? '';
+  if (!value) return '';
+  const prefixed = /^chi nhánh(\s|$)/i;
+  if (locale === 'en') {
+    const bare = value.replace(prefixed, '').trim();
+    if (!bare) return 'Branch';
+    return /(^|\s)branch$/i.test(bare) ? bare : `${bare} Branch`;
+  }
+  return prefixed.test(value) ? value : `Chi nhánh ${value}`;
+}
+
+export function methodLabel(method: string, locale: ReceiptLocale = 'vi') {
+  const t = receiptLabels(locale);
+  return method === 'CASH' ? t.cash : t.qrTransfer;
 }
