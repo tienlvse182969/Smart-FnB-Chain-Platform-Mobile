@@ -25,13 +25,6 @@ const LOGIN_BACKGROUND = require('@/assets/images/login-background.jpg');
 
 const AVATAR_COLORS =['#1677ff', '#52a41a', '#fa8c16', '#eb2f96', '#722ed1', '#13a8a8'];
 
-const initialsOf = (name: string) => {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return '?';
-  const letters = words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2);
-  return letters.toUpperCase();
-};
-
 const colorOf = (email: string) => {
   let hash = 0;
   for (const ch of email) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
@@ -41,7 +34,8 @@ const colorOf = (email: string) => {
 function Avatar({ account, size }: { account: RecentAccount; size: number }) {
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: colorOf(account.email) }]}>
-      <Txt variant="title" color="#ffffff" style={{ fontSize: size * 0.38, lineHeight: size * 0.5 }}>{initialsOf(account.name)}</Txt>
+      {/* Icon nhân viên (lucide, tag "employee") giống avatar ở NavRail; màu nền vẫn theo email để phân biệt các tài khoản. */}
+      <Icon name="employee" size={size * 0.5} color="#ffffff" />
     </View>
   );
 }

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/src/auth/auth-context';
 import { Btn } from '@/src/components/ui/button';
+import { Icon } from '@/src/components/ui/icon';
 import { Txt } from '@/src/components/ui/txt';
 import { useStation } from '@/src/stations/station-context';
 import { useAppTheme } from '@/src/theme/use-theme';
@@ -26,7 +27,7 @@ export default function SelectStationScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.heading}>
           <View style={styles.headingText}>
-            <Txt variant="title">Chọn quầy làm việc</Txt>
+            <Txt variant="display">Chọn quầy làm việc</Txt>
             <Txt variant="body" muted>Mỗi ca thu ngân phải gắn với đúng quầy và máy in hóa đơn.</Txt>
           </View>
           <Btn label="Đăng xuất" onPress={() => void logout()} />
@@ -56,10 +57,15 @@ export default function SelectStationScreen() {
                 borderColor: selectedStation?.id === station.id ? theme.brand_primary : theme.border_color_thin,
                 opacity: pressed ? 0.75 : 1,
               }]}>
-              <Txt variant="h2">{station.name}</Txt>
-              <Txt variant="caption" muted>
-                {station.printerConnection !== 'NONE' ? `Máy in: ${station.printerConnection}` : 'Chưa cấu hình máy in'}
-              </Txt>
+              <View style={[styles.stationIcon, { borderColor: theme.border_color_base }]}>
+                <Icon name="station" size={22} color={theme.color_text_base} />
+              </View>
+              <View style={styles.stationText}>
+                <Txt variant="h2">{station.name}</Txt>
+                <Txt variant="caption" muted>
+                  {station.printerConnection !== 'NONE' ? `Máy in: ${station.printerConnection}` : 'Chưa cấu hình máy in'}
+                </Txt>
+              </View>
             </Pressable>
           ))}
         </View>
@@ -75,5 +81,7 @@ const styles = StyleSheet.create({
   headingText: { flex: 1, gap: 6 },
   notice: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 20, gap: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  station: { width: 260, minHeight: 130, borderWidth: 2, borderRadius: 8, padding: 20, gap: 8 },
+  station: { width: 260, borderWidth: 2, borderRadius: 8, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  stationIcon: { width: 44, height: 44, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  stationText: { flex: 1, gap: 2 },
 });
