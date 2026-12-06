@@ -251,7 +251,7 @@
       "disabled": "Máy chủ chưa bật tính năng lưu PDF.",
       "localStorageHint": "Máy chủ đang lưu PDF cục bộ nên chưa mở được trên app. Cần cấu hình kho S3/R2.",
       "loadError": "Không thể tải phiếu PDF",
-      "viewInvoice": "Xem hoá đơn",
+      "viewInvoice": "Xem hoá đơn thanh toán",
       "invoiceTitle": "Hoá đơn · Đơn #{{code}}",
       "print": "In hoá đơn",
       "loading": "Đang tải hoá đơn…",

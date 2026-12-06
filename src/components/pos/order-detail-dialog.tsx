@@ -514,8 +514,6 @@ export function OrderDetailDialog({
                 <Txt variant="caption" muted>{t('orders.printing')}</Txt>
               </View>
             ) : null}
-            {/* hoá đơn: mở modal xem PDF backend đã lưu, nút in nằm trong modal */}
-            <Btn label={t('orders.pdf.viewInvoice')} icon="receipt" block variant="ghost" onPress={() => setInvoiceOpen(true)} />
             {approvalRequest?.status === 'PENDING' ? (
               <Txt variant="caption" muted>{t('refund.pendingApproval')}</Txt>
             ) : null}
@@ -531,16 +529,26 @@ export function OrderDetailDialog({
                 onPress={() => setConfirmPayout(true)}
               />
             ) : null}
-            {canRefund ? (
+            <View style={styles.actionRow}>
+              {/* hoá đơn: mở modal xem PDF backend đã lưu, nút in nằm trong modal */}
               <Btn
-                label={t('refund.open')}
-                icon="refund"
-                block
+                label={t('orders.pdf.viewInvoice')}
+                icon="receipt"
                 variant="ghost"
-                disabled={printing}
-                onPress={() => setRefundOpen(true)}
+                style={styles.actionBtn}
+                onPress={() => setInvoiceOpen(true)}
               />
-            ) : null}
+              {canRefund ? (
+                <Btn
+                  label={t('refund.open')}
+                  icon="refund"
+                  variant="ghost"
+                  style={styles.actionBtn}
+                  disabled={printing}
+                  onPress={() => setRefundOpen(true)}
+                />
+              ) : null}
+            </View>
             <Txt variant="tiny" muted style={styles.note}>{t('refund.refundPolicyNote')}</Txt>
           </>
         ) : null}
@@ -557,6 +565,8 @@ const styles = StyleSheet.create({
   statusMeta: { gap: 1 },
   reasonBox: { gap: 10 },
   reasonActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
+  actionRow: { flexDirection: 'row', gap: 10 },
+  actionBtn: { flex: 1 },
   note: { textAlign: 'center' },
   printingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   // nhãn đã hoàn + lý do dưới món đã hoàn, thụt vào thẳng với tên món (bỏ qua cột ảnh)

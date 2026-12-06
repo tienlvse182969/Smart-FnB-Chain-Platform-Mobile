@@ -56,6 +56,8 @@ type ComponentState = {
 };
 
 const sameCode = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+/** Mã nhóm để khớp quy tắc combo; nhóm thiếu `code` thì dùng `id`. */
+const groupCode = (g: MenuItem['options'][number]) => g.code ?? g.id;
 
 /**
  * Bỏ khỏi món các nhóm tuỳ chọn có quy tắc trong combo, để thu ngân không chọn được và không tính giá của chúng:
@@ -66,7 +68,7 @@ const sameCode = (a: string, b: string) => a.trim().toUpperCase() === b.trim().t
 const itemForComponent = (item: MenuItem, component: MenuComboComponent): MenuItem => {
   const rules = component.optionRules ?? [];
   const ruled = (g: MenuItem['options'][number]) =>
-    (!!g.code && rules.some((r) => sameCode(r.groupCode, g.code!))) ||
+    rules.some((r) => sameCode(r.groupCode, groupCode(g))) ||
     (!!component.fixedSizeCode && g.id === SIZE_GROUP_ID);
   return item.options.some(ruled) ? { ...item, options: item.options.filter((g) => !ruled(g)) } : item;
 };
@@ -80,15 +82,15 @@ const fixedOptionsFor = (item: MenuItem, component: MenuComboComponent): OrderOp
   const fixed: { group: MenuItem['options'][number]; code: string }[] = rules.length
     ? rules.flatMap((r) => {
         if (r.mode !== 'FIXED') return [];
-        const group = item.options.find((g) => !!g.code && sameCode(g.code, r.groupCode));
+        const group = item.options.find((g) => sameCode(groupCode(g), r.groupCode));
         return group ? [{ group, code: r.optionCode }] : [];
       })
     : component.fixedSizeCode
       ? item.options.filter((g) => g.id === SIZE_GROUP_ID).map((group) => ({ group, code: component.fixedSizeCode! }))
       : [];
   return fixed.flatMap(({ group, code }) => {
-    // `code` của lựa chọn khớp đúng như backend (so sánh phân biệt hoa thường)
-    const choice = group.choices.find((c) => c.code === code);
+    // `code` của lựa chọn khớp đúng như backend (so sánh phân biệt hoa thường); lựa chọn thiếu `code` thì so theo tên
+    const choice = group.choices.find((c) => (c.code ?? c.label) === code);
     return choice
       ? [{ groupId: group.id, groupLabel: group.label, choiceId: choice.id, label: choice.label, priceDelta: 0, isDefault: !!choice.isDefault }]
       : [];

@@ -251,7 +251,7 @@
       "disabled": "PDF storage is not enabled on the server.",
       "localStorageHint": "The server stores PDFs locally, so the app cannot open them. S3/R2 storage is required.",
       "loadError": "Could not load the PDF receipt",
-      "viewInvoice": "View invoice",
+      "viewInvoice": "View payment invoice",
       "invoiceTitle": "Invoice · Order #{{code}}",
       "print": "Print invoice",
       "loading": "Loading invoice…",
