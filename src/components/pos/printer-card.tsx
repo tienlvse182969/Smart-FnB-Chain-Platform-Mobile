@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { AppModal } from '@/src/components/ui/app-modal';
 import { Btn } from '@/src/components/ui/button';
-import { Icon } from '@/src/components/ui/icon';
 import { Segmented } from '@/src/components/ui/segmented';
+import { SettingsActions, SettingsGroup, SettingsRow } from '@/src/components/ui/settings-list';
 import { toast } from '@/src/components/ui/toast';
 import { Txt } from '@/src/components/ui/txt';
 import {
@@ -26,7 +26,10 @@ import { listPrinters } from '@/src/services/printer/transport';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { PrintErrorDialog } from './print-error-dialog';
 
-/** Mục "Máy in hóa đơn" trong Tài khoản của thu ngân: chọn máy in (Bluetooth / USB / tích hợp), kiểu chữ, in thử. */
+/**
+ * Các dòng "Máy in hóa đơn" (trong nhóm Quầy làm việc ở Tài khoản thu ngân):
+ * chọn máy in (Bluetooth / USB / tích hợp), kiểu chữ, in thử.
+ */
 export function PrinterCard() {
   const theme = useAppTheme();
   const { t } = useTranslation();
@@ -115,38 +118,30 @@ export function PrinterCard() {
 
   return (
     <>
-      <Txt variant="bodyStrong" muted style={styles.sectionTitle}>
-        {t('printer.section')}
-      </Txt>
-      <View style={[styles.card, { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin }]}>
-        <View style={styles.row}>
-          <Icon name="print" size={18} />
-          <View style={styles.text}>
-            <Txt variant="body">{config?.name ?? t('printer.none')}</Txt>
-            <Txt variant="tiny" muted>
-              {config
-                ? config.transport === 'BUILTIN'
-                  ? t('printer.transport.BUILTIN')
-                  : `${t(`printer.transport.${config.transport}`)} · ${config.address}`
-                : t('printer.noneHint')}
-            </Txt>
-          </View>
-        </View>
-
-        <Btn
-          label={config ? t('printer.change') : t('printer.choose')}
+      <SettingsGroup>
+        <SettingsRow
           icon="print"
-          variant={config ? 'ghost' : 'primary'}
-          block
+          title={t('printer.section')}
+          // trạng thái kết nối: máy nào, qua hình thức nào
+          subtitle={
+            !config
+              ? t('printer.notConnected')
+              : config.transport === 'BUILTIN'
+                ? t('printer.connectedBuiltin', { name: config.name })
+                : t('printer.connectedTo', {
+                    name: config.name,
+                    transport: t(`printer.transport.${config.transport}`),
+                  })
+          }
+          // bấm cả dòng → mở hộp chọn máy in
           onPress={openPicker}
-          style={styles.button}
         />
 
         {config ? (
-          <>
-            <Txt variant="caption" muted style={styles.label}>
-              {t('printer.printMode')}
-            </Txt>
+          <SettingsRow
+            icon="receipt"
+            title={t('printer.printMode')}
+            subtitle={t(config.printMode === 'image' ? 'printer.modeImageHint' : 'printer.modeTextHint')}>
             <Segmented<PrintMode>
               value={config.printMode}
               onChange={(mode) => void changeMode(mode)}
@@ -155,16 +150,23 @@ export function PrinterCard() {
                 { value: 'text', label: t('printer.modeText') },
               ]}
             />
-            <Txt variant="tiny" muted>
-              {t(config.printMode === 'image' ? 'printer.modeImageHint' : 'printer.modeTextHint')}
-            </Txt>
-            <View style={styles.actions}>
-              <Btn label={t('printer.remove')} variant="plain" onPress={() => void remove()} />
-              <Btn label={t('printer.testPrint')} icon="print" loading={testing} onPress={() => void testPrint()} />
-            </View>
-          </>
+          </SettingsRow>
         ) : null}
-      </View>
+
+        {config ? (
+          <SettingsActions>
+            <Btn label={t('printer.remove')} variant="plain" size="sm" onPress={() => void remove()} />
+            <Btn
+              label={t('printer.testPrint')}
+              icon="print"
+              variant="ghost"
+              size="sm"
+              loading={testing}
+              onPress={() => void testPrint()}
+            />
+          </SettingsActions>
+        ) : null}
+      </SettingsGroup>
 
       <PrintErrorDialog
         failure={testFailure}
@@ -225,13 +227,6 @@ export function PrinterCard() {
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: { marginTop: 12, marginBottom: 6 },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 2, padding: 16, gap: 6, marginBottom: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  text: { flex: 1, gap: 2 },
-  button: { marginTop: 10 },
-  label: { marginTop: 10 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 },
   transports: { flexWrap: 'wrap', marginBottom: 8 },
   list: { maxHeight: 360 },
   device: { paddingVertical: 12, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },

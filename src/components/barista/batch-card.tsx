@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { waitLevelOf } from '@/src/data/batching';
+import { NumberBox } from '@/src/components/number-box';
+import { SizeBadge } from '@/src/components/pos/order-line-view';
 import { durationSince } from '@/src/data/format';
-import { customOptions } from '@/src/data/order-utils';
+import { customOptions, optionLabel } from '@/src/data/order-utils';
 import { SIZE_GROUP_ID, type Batch } from '@/src/data/types';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
@@ -139,10 +141,13 @@ export function BatchCard({
           </View>
         )}
         <View style={styles.head}>
-          <Txt style={styles.name} numberOfLines={2}>
-            {batch.name}
-            {batch.sizeLabel ? ` · ${batch.sizeLabel}` : ''}
-          </Txt>
+          {/* Size nằm trong khung cạnh tên món — giống dòng món ở giỏ hàng. */}
+          <View style={styles.nameRow}>
+            <Txt style={styles.name} numberOfLines={2}>
+              {batch.name}
+            </Txt>
+            {batch.sizeLabel ? <SizeBadge label={batch.sizeLabel} /> : null}
+          </View>
           <View style={styles.metaRow}>
             <Txt style={styles.meta} muted numberOfLines={1}>
               {t('baristaQueue.cupCount', { count: batch.cupCount })}
@@ -158,27 +163,31 @@ export function BatchCard({
       </View>
 
       <View style={[styles.cups, { borderColor: theme.border_color_thin }]}>
-        {visibleEntries.map((e) => {
+        {visibleEntries.map((e, index) => {
           const extras = customOptions(e.line.options).filter((o) => o.groupId !== SIZE_GROUP_ID);
           return (
-            <View key={e.line.id} style={styles.cupRow}>
-              {/* Số bàn để biết mang ly ra bàn nào; đơn chưa gán bàn mới hiện số đơn. */}
-              <View style={[styles.callChip, { borderColor: theme.border_color_base }]}>
-                <Txt style={[styles.callLabel, { color: theme.color_text_caption }]}>
-                  {e.tableNumber != null ? t('baristaQueue.tableLabel') : t('baristaQueue.orderLabel')}
-                </Txt>
-                <Txt style={styles.callNumber}>
-                  {e.tableNumber != null ? String(e.tableNumber) : String(e.callNumber).padStart(3, '0')}
-                </Txt>
-              </View>
+            <View
+              key={e.line.id}
+              style={[
+                styles.cupRow,
+                // Đường kẻ giữa các ly — tách từng đơn/bàn như từng dòng món trong giỏ hàng, đậm hơn đường viền thẻ để dễ thấy.
+                index > 0 && { borderTopWidth: 1, borderTopColor: theme.border_color_base },
+              ]}>
+              {/* Số bàn để biết mang ly ra bàn nào; đơn chưa gán bàn mới hiện số đơn. Cùng ô số với cột Sẵn sàng nhận. */}
+              <NumberBox
+                label={e.tableNumber != null ? t('baristaQueue.tableLabel') : t('baristaQueue.orderLabel')}
+                value={e.tableNumber != null ? String(e.tableNumber) : String(e.callNumber).padStart(3, '0')}
+              />
               <View style={styles.cupInfo}>
-                {e.line.qty > 1 ? <Txt style={styles.cupText}>×{e.line.qty}</Txt> : null}
-                {/* Mỗi tuỳ chọn/topping một dòng để pha chế đọc lướt không sót. */}
+                {/* Mỗi tuỳ chọn/topping một dòng gạch đầu dòng, kèm tên nhóm ("Đường: …") như trong giỏ hàng. */}
                 {extras.length ? (
                   extras.map((o, i) => (
-                    <Txt key={`${o.choiceId}-${i}`} style={styles.cupText}>
-                      • {o.label}
-                    </Txt>
+                    <View key={`${o.choiceId}-${i}`} style={styles.bulletRow}>
+                      <Txt style={[styles.cupText, { color: theme.color_text_caption }]}>•</Txt>
+                      <Txt style={[styles.cupText, styles.bulletText]}>
+                        {o.label.startsWith('+') ? `Thêm ${o.label.slice(1)}` : optionLabel(o)}
+                      </Txt>
+                    </View>
                   ))
                 ) : (
                   <Txt style={[styles.cupText, styles.cupDefault]}>{t('baristaQueue.defaultOptions')}</Txt>
@@ -189,6 +198,8 @@ export function BatchCard({
                   </Txt>
                 ) : null}
               </View>
+              {/* Số lượng nằm bên phải như cột số lượng ở cột Sẵn sàng nhận. */}
+              {e.line.qty > 1 ? <Txt style={styles.cupQty}>×{e.line.qty}</Txt> : null}
               {started && !single ? (
                 <BigButton
                   small
@@ -250,27 +261,20 @@ const styles = StyleSheet.create({
   thumb: { width: 64, height: 64, borderRadius: 8 },
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   head: { flex: 1, gap: 4 },
-  name: { fontFamily: fontFamily.bold, fontSize: 17, lineHeight: 22 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  name: { flexShrink: 1, fontFamily: fontFamily.bold, fontSize: 17, lineHeight: 22 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   meta: { flexShrink: 1, fontSize: 14 },
   waitBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
   wait: { fontFamily: fontFamily.bold, fontSize: 13, lineHeight: 18 },
   moreBtn: { alignSelf: 'flex-start', paddingVertical: 4 },
   moreText: { fontFamily: fontFamily.bold, fontSize: 13, textDecorationLine: 'underline' },
-  cups: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, gap: 8 },
-  cupRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  callChip: {
-    minWidth: 52,
-    height: 40,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  callLabel: { fontSize: 10, lineHeight: 12, textTransform: 'uppercase' },
-  callNumber: { fontFamily: fontFamily.black, fontSize: 16, lineHeight: 20 },
-  cupInfo: { flex: 1, gap: 2 },
+  cups: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 4 },
+  cupRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10 },
+  cupInfo: { flex: 1, gap: 2, minHeight: 56, justifyContent: 'center' },
+  bulletRow: { flexDirection: 'row', gap: 6 },
+  bulletText: { flex: 1 },
+  cupQty: { fontFamily: fontFamily.black, fontSize: 18, lineHeight: 24, alignSelf: 'center' },
   cupText: { fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 20 },
   cupDefault: { fontFamily: fontFamily.regular, opacity: 0.55 },
   note: { fontFamily: fontFamily.bold, fontSize: 13 },

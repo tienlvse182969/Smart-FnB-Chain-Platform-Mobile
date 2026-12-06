@@ -2,13 +2,10 @@ import { createContext, useContext, useRef } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useAppTheme } from '@/src/theme/use-theme';
-import { Txt } from './ui/txt';
+import { Icon } from './ui/icon';
 
 /** Hình chữ nhật của nút avatar theo toạ độ cửa sổ — modal Tài khoản bay ra từ đây. */
 export type AvatarAnchor = { x: number; y: number; width: number; height: number };
-
-export const initials = (name: string) =>
-  name.split(' ').slice(-2).map((w) => w[0]).join('').toUpperCase();
 
 type StaffAvatarValue = {
   name: string;
@@ -50,7 +47,7 @@ export function StaffAvatarButton({ style }: { style?: StyleProp<ViewStyle> }) {
         (ctx.active || pressed) && { backgroundColor: theme.fill_tap },
         style,
       ]}>
-      <Txt variant="label">{initials(ctx.name)}</Txt>
+      <Icon name="employee" size={18} color={theme.color_text_base} />
     </Pressable>
   );
 }

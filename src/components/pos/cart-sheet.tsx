@@ -89,7 +89,7 @@ export function CartBar({
             accessibilityRole="button"
             onPress={openPairing}
             style={({ pressed }) => [styles.displayWarn, { borderColor: DANGER }, pressed && styles.pressed]}>
-            <Icon name="displayOff" size={15} color={DANGER} />
+            <Icon name="cast" size={15} color={DANGER} />
             <Txt variant="label" color={DANGER} numberOfLines={1} style={styles.displayWarnText}>
               {t('pos.displayDisconnected')}
             </Txt>

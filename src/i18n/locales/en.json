@@ -333,6 +333,20 @@
     "savedAvailable": "\"{{name}}\" set to available",
     "savedUnavailable": "\"{{name}}\" set to unavailable"
   },
+  "station": {
+    "section": "POS station",
+    "inUse": "Current station",
+    "printer": "{{connection}} printer",
+    "noPrinter": "no printer configured",
+    "switch": "Switch station",
+    "switchTitle": "Switch station?",
+    "switchBody": "You will leave {{station}} and pick a station again. The customer display of {{station}} will be disconnected.",
+    "switchCartWarning": "The cart has {{count}} item(s) not yet ordered. Switching station will clear the cart.",
+    "switchConfirm": "Switch station",
+    "blockedTitle": "Cannot switch station yet",
+    "blockedPendingPayment": "Order {{code}} is waiting for the customer to pay by QR at this station. Go to the POS screen to finish or cancel that payment before switching.",
+    "displayDisconnected": "Customer display of {{station}} disconnected"
+  },
   "customerDisplay": {
     "label": "Customer display",
     "section": "Customer display",
@@ -379,6 +393,9 @@
     "section": "Receipt printer",
     "none": "No printer selected",
     "noneHint": "Select a paired Bluetooth printer, a USB printer or the printer built into the POS device.",
+    "connectedTo": "Connected to {{name}} via {{transport}}",
+    "connectedBuiltin": "Connected to built-in printer {{name}}",
+    "notConnected": "No printer connected",
     "choose": "Select printer",
     "change": "Change printer",
     "pickTitle": "Select a printer",

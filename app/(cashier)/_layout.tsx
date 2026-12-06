@@ -8,8 +8,10 @@ import { NavRail, type NavDest } from '@/src/components/nav-rail';
 import { StaffAvatarProvider, type AvatarAnchor } from '@/src/components/staff-avatar';
 import { CustomerDisplayCard } from '@/src/components/pos/customer-display-card';
 import { PrinterCard } from '@/src/components/pos/printer-card';
+import { StationSetting } from '@/src/components/pos/station-setting';
 import { CustomerDisplayDialog } from '@/src/components/pos/customer-display-dialog';
 import { ReceiptPrintHost } from '@/src/components/pos/receipt-print-host';
+import { SettingsSection } from '@/src/components/ui/settings-list';
 import { useAuth } from '@/src/auth/auth-context';
 import { useStore } from '@/src/data/store';
 import { CustomerDisplayProvider } from '@/src/stations/customer-display-context';
@@ -85,8 +87,12 @@ export default function CashierLayout() {
           visible={accountOpen}
           anchor={accountAnchor}
           onClose={() => setAccountOpen(false)}>
-          <CustomerDisplayCard />
-          <PrinterCard />
+          {/* quầy, màn hình phía khách và máy in đều đi theo quầy → chung một nhóm */}
+          <SettingsSection title={t('station.section')}>
+            <StationSetting />
+            <CustomerDisplayCard />
+            <PrinterCard />
+          </SettingsSection>
         </AccountScreen>
       </View>
       </StaffAvatarProvider>

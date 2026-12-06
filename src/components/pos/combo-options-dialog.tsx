@@ -260,7 +260,10 @@ export function ComboOptionsDialog({
               </View>
             ) : null;
           return (
-            <View key={c.id} style={[styles.component, { borderColor: theme.border_color_thin }]}>
+            // nền đặc (không trong suốt) để card nổi rõ trên lớp kính mờ của hộp thoại
+            <View
+              key={c.id}
+              style={[styles.component, { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin }]}>
               {/* ảnh của món đang chọn cho thành phần này (đổi theo lựa chọn); chưa có ảnh thì khung rỗng */}
               <DialogItemImage uri={base?.image} size={56} />
               <View style={styles.componentBody}>
@@ -334,7 +337,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 8,
-    padding: 10,
+    // lề trong rộng hơn để nội dung không sát mép card
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     gap: 12,
   },
   // cao tối thiểu bằng ảnh, căn giữa: thành phần cố định chỉ một dòng tên thì nằm giữa cạnh ảnh

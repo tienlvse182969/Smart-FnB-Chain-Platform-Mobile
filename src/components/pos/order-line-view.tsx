@@ -223,7 +223,7 @@ function OptionBullets({ lines }: { lines: string[] }) {
 }
 
 /** Khung size cạnh tên món, vd. [Kích cỡ M] — chỉ có khi món thuộc nhóm tuỳ chọn mã SIZE. */
-function SizeBadge({ label, small }: { label: string; small?: boolean }) {
+export function SizeBadge({ label, small }: { label: string; small?: boolean }) {
   const theme = useAppTheme();
   return (
     <View style={[styles.sizeBadge, small && styles.sizeBadgeSmall, { borderColor: theme.border_color_base }]}>
