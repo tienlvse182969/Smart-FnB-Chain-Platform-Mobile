@@ -1,4 +1,5 @@
 import { absoluteAssetUrl, apiClient } from '@/src/lib/api-client';
+import { currentReceiptLocale, type ReceiptLocale } from '@/src/services/printer/receipt-labels';
 import { sizeOf } from '@/src/data/order-utils';
 import type { CartCombo } from '@/src/data/store';
 import type {
@@ -760,8 +761,16 @@ export async function getCashRefundReceipt(orderId: string, refundId: string) {
   return data;
 }
 
-export async function getReceiptDocument(orderId: string) {
-  const { data } = await apiClient.get<ReceiptDocument>(`/cashier/orders/${orderId}/receipt-document`);
+/**
+ * PDF bill / phiếu hoàn theo ngôn ngữ thu ngân chọn trong modal xem PDF (mặc định ngôn ngữ app): backend giữ mỗi ngôn
+ * ngữ một PDF bất biến riêng (cùng dữ liệu đơn), tạo lần đầu khi có người xem / in bằng ngôn ngữ đó.
+ */
+const documentParams = (locale?: ReceiptLocale) => ({ locale: locale ?? currentReceiptLocale() });
+
+export async function getReceiptDocument(orderId: string, locale?: ReceiptLocale) {
+  const { data } = await apiClient.get<ReceiptDocument>(`/cashier/orders/${orderId}/receipt-document`, {
+    params: documentParams(locale),
+  });
   return data;
 }
 
@@ -782,17 +791,19 @@ const PRINT_IMAGE_TIMEOUT_MS = 8_000;
  * Ảnh PNG (base64, rộng 768px, đã cắt phần trống cuối phiếu) do backend render từ chính file PDF đã lưu, để in lên
  * máy nhiệt đúng nội dung bản lưu. Ném lỗi (404 khi PDF tắt/chưa tạo được, hết thời gian...) → caller tự in bản cục bộ.
  */
-export async function getReceiptPrintImage(orderId: string) {
+export async function getReceiptPrintImage(orderId: string, locale?: ReceiptLocale) {
   const { data } = await apiClient.get<ArrayBuffer>(
     `/cashier/orders/${orderId}/receipt-document/print-image`,
-    { responseType: 'arraybuffer', timeout: PRINT_IMAGE_TIMEOUT_MS },
+    { responseType: 'arraybuffer', timeout: PRINT_IMAGE_TIMEOUT_MS, params: documentParams(locale) },
   );
   return bytesToBase64(new Uint8Array(data));
 }
 
-export async function retryReceiptDocument(orderId: string) {
+export async function retryReceiptDocument(orderId: string, locale?: ReceiptLocale) {
   const { data } = await apiClient.post<ReceiptDocument>(
     `/cashier/orders/${orderId}/receipt-document/retry`,
+    undefined,
+    { params: documentParams(locale) },
   );
   return data;
 }
@@ -819,22 +830,26 @@ export type RefundDocument = Omit<ReceiptDocument, 'orderId'> & {
 const refundDocumentPath = (orderId: string, refundId: string) =>
   `/cashier/orders/${orderId}/refunds/${refundId}/document`;
 
-export async function getRefundDocument(orderId: string, refundId: string) {
-  const { data } = await apiClient.get<RefundDocument>(refundDocumentPath(orderId, refundId));
+export async function getRefundDocument(orderId: string, refundId: string, locale?: ReceiptLocale) {
+  const { data } = await apiClient.get<RefundDocument>(refundDocumentPath(orderId, refundId), {
+    params: documentParams(locale),
+  });
   return data;
 }
 
 /** Tạo lại PDF sau khi lỗi; backend không bao giờ tạo PDF thứ hai hay lượt hoàn thứ hai. */
-export async function retryRefundDocument(orderId: string, refundId: string) {
-  const { data } = await apiClient.post<RefundDocument>(`${refundDocumentPath(orderId, refundId)}/retry`);
+export async function retryRefundDocument(orderId: string, refundId: string, locale?: ReceiptLocale) {
+  const { data } = await apiClient.post<RefundDocument>(`${refundDocumentPath(orderId, refundId)}/retry`, undefined, {
+    params: documentParams(locale),
+  });
   return data;
 }
 
 /** Ảnh PNG (rộng 768px) render từ chính PDF phiếu hoàn đã lưu để in máy nhiệt 58mm. */
-export async function getRefundPrintImage(orderId: string, refundId: string) {
+export async function getRefundPrintImage(orderId: string, refundId: string, locale?: ReceiptLocale) {
   const { data } = await apiClient.get<ArrayBuffer>(
     `${refundDocumentPath(orderId, refundId)}/print-image`,
-    { responseType: 'arraybuffer', timeout: PRINT_IMAGE_TIMEOUT_MS },
+    { responseType: 'arraybuffer', timeout: PRINT_IMAGE_TIMEOUT_MS, params: documentParams(locale) },
   );
   return bytesToBase64(new Uint8Array(data));
 }
@@ -851,7 +866,7 @@ export type RefundPrintLog = {
   createdAt?: string;
 };
 
-/** Ghi nhận lượt in phiếu hoàn; in lại bắt buộc lý do ≥ 3 ký tự (BR-53). */
+/** Ghi nhận lượt in / in lại phiếu hoàn (BR-53); lý do không bắt buộc, giống in lại hoá đơn. */
 export async function recordRefundSlipPrint(
   orderId: string,
   refundId: string,

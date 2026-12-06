@@ -4,7 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/src/auth/auth-context';
 import { toast } from '@/src/components/ui/toast';
-import { clockAt, dateTimeAt, formatVnd } from '@/src/data/format';
+import { dateTimeAt, formatVnd } from '@/src/data/format';
 import type { HistoryOrder, OrderRefundRef } from '@/src/data/types';
 import {
   cachedMenuImage,
@@ -20,6 +20,7 @@ import {
 } from '@/src/services/cashier-api';
 import { toPrintFailure, type PrintFailure } from '@/src/services/printer/printer-core';
 import { printReceipt, printRefundSlip, type RefundSlipPrintJob } from '@/src/services/printer/print-service';
+import type { ReceiptLocale } from '@/src/services/printer/receipt-labels';
 import { paymentMethodKey } from '@/src/i18n/labels';
 import { useStation } from '@/src/stations/station-context';
 import { fontFamily } from '@/src/theme/typography';
@@ -30,16 +31,18 @@ import { historyLineViews, LINE_TEXT_INSET, OrderLineView } from './order-line-v
 import { PagerPanel } from './pager-panel';
 import { AppModal } from '../ui/app-modal';
 import { Btn } from '../ui/button';
-import { Field } from '../ui/field';
 import { Txt } from '../ui/txt';
 import { PrintErrorDialog } from './print-error-dialog';
-import { ReceiptPdfDialog, RefundPdfSection } from './receipt-pdf-section';
+import { ReceiptPdfDialog, RefundPdfDialog } from './receipt-pdf-section';
 import { formatRefundReason, RefundDialog, refundableLines } from './refund-dialog';
 
-const MIN_REASON_LENGTH = 3;
-
 /** Lượt in lại đã được backend ghi nhận nhưng chưa in được; giữ để "Thử lại" không tạo thêm lượt in lại mới. */
-type PendingReprint = { receipt: Awaited<ReturnType<typeof reprintOrder>>; jobIds?: string[] };
+type PendingReprint = {
+  receipt: Awaited<ReturnType<typeof reprintOrder>>;
+  jobIds?: string[];
+  /** Ngôn ngữ chọn trong modal xem hoá đơn; "Thử lại" in lại đúng ngôn ngữ đó. */
+  locale?: ReceiptLocale;
+};
 
 /**
  * Lượt hoàn vừa tạo trên máy này, theo đơn: lịch sử đơn của thu ngân có thể không trả kèm refund nên giữ lại để mở
@@ -102,8 +105,10 @@ export function OrderDetailDialog({
   const [pendingRefundPrint, setPendingRefundPrint] = useState<RefundSlipPrintJob | null>(null);
   const [detailRefunds, setDetailRefunds] = useState<OrderRefundRef[]>([]);
   const [sessionRefunds, setSessionRefunds] = useState<OrderRefundRef[]>([]);
-  const [refundReprintId, setRefundReprintId] = useState<string | null>(null);
-  const [refundReprintReason, setRefundReprintReason] = useState('');
+  const [refundSlipOpen, setRefundSlipOpen] = useState(false);
+  /** Trạng thái tải lượt hoàn của đơn từ backend: đang tải thì nút phiếu hoàn hiện vòng quay, không ẩn đi. */
+  const [refundsStatus, setRefundsStatus] = useState<'idle' | 'loading' | 'error' | 'done'>('idle');
+  const [refundsReload, setRefundsReload] = useState(0);
   const refundedAmount = order?.refundedAmount;
 
   useEffect(() => {
@@ -114,8 +119,7 @@ export function OrderDetailDialog({
     setPendingRefundPrint(null);
     setRefundOpen(false);
     setConfirmPayout(false);
-    setRefundReprintId(null);
-    setRefundReprintReason('');
+    setRefundSlipOpen(false);
     setSessionRefunds(orderId ? recentRefunds.get(orderId) ?? [] : []);
     if (!orderId || !paid) return;
     let active = true;
@@ -134,19 +138,26 @@ export function OrderDetailDialog({
   // id lượt hoàn để lấy PDF phiếu hoàn: chi tiết đơn có thể trả kèm `refunds` dù lịch sử không có
   useEffect(() => {
     setDetailRefunds([]);
-    if (!orderId || !refundedAmount) return;
+    if (!orderId || !refundedAmount) {
+      setRefundsStatus('idle');
+      return;
+    }
     let active = true;
+    setRefundsStatus('loading');
     loadOrderRefunds(orderId)
       .then((refunds) => {
-        if (active) setDetailRefunds(refunds);
+        if (!active) return;
+        setDetailRefunds(refunds);
+        setRefundsStatus('done');
       })
       .catch(() => {
-        // vẫn còn id từ lịch sử / yêu cầu duyệt / lượt hoàn vừa tạo
+        // vẫn còn id từ lịch sử / yêu cầu duyệt / lượt hoàn vừa tạo; thiếu hết thì cho thử lại
+        if (active) setRefundsStatus('error');
       });
     return () => {
       active = false;
     };
-  }, [orderId, refundedAmount]);
+  }, [orderId, refundedAmount, refundsReload]);
 
   const refunds = useMemo(
     () => mergeRefunds(order?.refunds, detailRefunds, knownRefunds, sessionRefunds),
@@ -166,7 +177,7 @@ export function OrderDetailDialog({
     setPrinting(true);
     try {
       // kết quả in thật được báo về từng PrintJob backend vừa tạo cho lượt in lại
-      await printReceipt(job.receipt, selectedStation, job.jobIds);
+      await printReceipt(job.receipt, selectedStation, job.jobIds, job.locale);
       setPendingReprint(null);
       const jobs = await listPrintJobs(job.receipt.orderId).catch(() => null);
       const count = jobs ? jobs.filter((j) => j.type === 'RECEIPT' && j.isReprint).length : 1;
@@ -179,7 +190,7 @@ export function OrderDetailDialog({
     }
   };
 
-  const submitReprint = async () => {
+  const submitReprint = async (locale: ReceiptLocale) => {
     if (printing) return;
     setPrinting(true);
     let reprinted: PendingReprint['receipt'];
@@ -192,7 +203,7 @@ export function OrderDetailDialog({
       setPrinting(false);
       return;
     }
-    await runReprint({ receipt: reprinted, jobIds: reprinted.printJobs?.map((job) => job.id) });
+    await runReprint({ receipt: reprinted, jobIds: reprinted.printJobs?.map((job) => job.id), locale });
   };
 
   const cashierName = receipt?.cashier ?? order.cashierName;
@@ -213,8 +224,6 @@ export function OrderDetailDialog({
     try {
       await printRefundSlip(job, selectedStation);
       setPendingRefundPrint(null);
-      setRefundReprintId(null);
-      setRefundReprintReason('');
       toast.success(t(reprinted ? 'refund.pdf.reprinted' : 'refund.slipPrinted'), 1.5, undefined, false);
     } catch (failure) {
       setPendingRefundPrint(job);
@@ -256,21 +265,22 @@ export function OrderDetailDialog({
     });
   };
 
-  const refundReprintValid = refundReprintReason.trim().length >= MIN_REASON_LENGTH;
-
-  /** In lại phiếu hoàn: backend ghi nhận lượt in lại kèm lý do (BR-53) rồi mới in từ PDF đã lưu. */
-  const submitRefundReprint = async (refundId: string) => {
-    if (!refundReprintValid || printing) return;
+  /**
+   * In lại phiếu hoàn: backend ghi nhận lượt in lại (ai in, lúc nào — BR-53) rồi mới in từ PDF đã lưu. Không hỏi lý do,
+   * giống in lại hoá đơn.
+   */
+  const submitRefundReprint = async (refundId: string, locale: ReceiptLocale) => {
+    if (printing) return;
     setPrinting(true);
     let printLogId: string;
     try {
-      printLogId = (await recordRefundSlipPrint(order.id, refundId, { isReprint: true, reason: refundReprintReason })).id;
+      printLogId = (await recordRefundSlipPrint(order.id, refundId, { isReprint: true })).id;
     } catch (failure) {
       toast.fail(failure instanceof Error ? failure.message : t('orders.reprintFailed'), 3, undefined, false);
       setPrinting(false);
       return;
     }
-    await runRefundPrint({ orderId: order.id, refundId, header: refundSlipHeader(), printLogId }, true);
+    await runRefundPrint({ orderId: order.id, refundId, header: refundSlipHeader(), printLogId, locale }, true);
   };
 
   const confirmApprovedPayout = async () => {
@@ -324,8 +334,19 @@ export function OrderDetailDialog({
         orderId={order.id}
         orderCode={order.orderCode}
         printing={printing}
-        onPrint={() => void submitReprint()}
+        onPrint={(locale) => void submitReprint(locale)}
         onClose={() => setInvoiceOpen(false)}
+      />
+    ) : null}
+    {refunds.length ? (
+      <RefundPdfDialog
+        visible={refundSlipOpen}
+        orderId={order.id}
+        orderCode={order.orderCode}
+        refunds={refunds}
+        printing={printing}
+        onPrint={(refundId, locale) => void submitRefundReprint(refundId, locale)}
+        onClose={() => setRefundSlipOpen(false)}
       />
     ) : null}
     <AppModal
@@ -346,7 +367,7 @@ export function OrderDetailDialog({
       <Txt variant="body">{t('refund.payoutWarning', { amount: formatVnd(Number(approvalRequest?.amount ?? 0)) })}</Txt>
     </AppModal>
     <AppModal
-      visible={!refundOpen && !confirmPayout && !invoiceOpen}
+      visible={!refundOpen && !confirmPayout && !invoiceOpen && !refundSlipOpen}
       title={t('orders.detailTitle', { code: order.orderCode })}
       // ô "ĐƠN" bên trái mã đơn, giống ảnh món cạnh tên món trong hộp chọn tuỳ chọn
       titleLeading={
@@ -403,53 +424,6 @@ export function OrderDetailDialog({
           ready={order.status === 'Sẵn sàng'}
           onChanged={() => onPagerChanged?.()}
         />
-
-        {/* Phiếu hoàn tiền: xem / in lại đúng PDF backend đã lưu cho từng lượt hoàn */}
-        {refunds.map((refund, index) => (
-          <RefundPdfSection
-            key={refund.id}
-            orderId={order.id}
-            refundId={refund.id}
-            subtitle={[
-              refunds.length > 1 ? t('refund.pdf.index', { index: index + 1 }) : null,
-              refund.amount !== undefined ? formatVnd(refund.amount) : null,
-              refund.at ? clockAt(refund.at) : null,
-            ].filter(Boolean).join(' · ') || undefined}>
-            {refundReprintId === refund.id ? (
-              <View style={styles.reasonBox}>
-                <Field
-                  label={t('orders.reprintReason')}
-                  placeholder={t('orders.reprintReasonPlaceholder')}
-                  value={refundReprintReason}
-                  onChangeText={setRefundReprintReason}
-                  maxLength={500}
-                />
-                <View style={styles.reasonActions}>
-                  <Btn label={t('common.cancel')} variant="ghost" onPress={() => setRefundReprintId(null)} />
-                  <Btn
-                    label={t('orders.reprintConfirm')}
-                    icon="print"
-                    disabled={!refundReprintValid || printing}
-                    loading={printing}
-                    onPress={() => void submitRefundReprint(refund.id)}
-                  />
-                </View>
-              </View>
-            ) : (
-              <Btn
-                label={t('refund.pdf.reprint')}
-                icon="print"
-                block
-                variant="ghost"
-                disabled={printing}
-                onPress={() => {
-                  setRefundReprintReason('');
-                  setRefundReprintId(refund.id);
-                }}
-              />
-            )}
-          </RefundPdfSection>
-        ))}
 
         {/* danh sách món cùng bố cục với giỏ hàng (ảnh, khung size, tuỳ chọn gạch đầu dòng, món con của combo);
             hoá đơn thật xem ở mục PDF bên dưới */}
@@ -508,7 +482,7 @@ export function OrderDetailDialog({
         {paid ? (
           <>
             {/* in phiếu hoàn tự động / in lại từ hộp thoại lỗi: không có nút nào đang quay nên báo riêng */}
-            {printing && !invoiceOpen && !refundReprintId ? (
+            {printing && !invoiceOpen && !refundSlipOpen ? (
               <View style={styles.printingRow}>
                 <ActivityIndicator size="small" color={theme.brand_primary} />
                 <Txt variant="caption" muted>{t('orders.printing')}</Txt>
@@ -538,6 +512,27 @@ export function OrderDetailDialog({
                 style={styles.actionBtn}
                 onPress={() => setInvoiceOpen(true)}
               />
+              {/* phiếu hoàn: cùng kiểu hoá đơn — modal xem PDF đã lưu, nút in lại nằm trong modal.
+                  Lượt hoàn còn đang tải từ backend thì nút hiện vòng quay (không ẩn); tải lỗi thì cho tải lại. */}
+              {refunds.length || refundsStatus === 'loading' ? (
+                <Btn
+                  label={t('refund.pdf.view')}
+                  icon="orders"
+                  variant="ghost"
+                  style={styles.actionBtn}
+                  loading={!refunds.length}
+                  disabled={!refunds.length}
+                  onPress={() => setRefundSlipOpen(true)}
+                />
+              ) : refundsStatus === 'error' ? (
+                <Btn
+                  label={t('refund.pdf.reload')}
+                  icon="refresh"
+                  variant="ghost"
+                  style={styles.actionBtn}
+                  onPress={() => setRefundsReload((n) => n + 1)}
+                />
+              ) : null}
               {canRefund ? (
                 <Btn
                   label={t('refund.open')}
@@ -549,6 +544,10 @@ export function OrderDetailDialog({
                 />
               ) : null}
             </View>
+            {/* đơn đã hoàn tiền nhưng backend không có lượt hoàn nào: báo thay vì để trống */}
+            {refundsStatus === 'done' && !refunds.length ? (
+              <Txt variant="caption" muted style={styles.note}>{t('refund.pdf.notFound')}</Txt>
+            ) : null}
             <Txt variant="tiny" muted style={styles.note}>{t('refund.refundPolicyNote')}</Txt>
           </>
         ) : null}
@@ -563,10 +562,9 @@ const styles = StyleSheet.create({
   body: { gap: 12 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   statusMeta: { gap: 1 },
-  reasonBox: { gap: 10 },
-  reasonActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
-  actionRow: { flexDirection: 'row', gap: 10 },
-  actionBtn: { flex: 1 },
+  // tối đa 3 nút (hoá đơn / phiếu hoàn / hoàn tiền) chia đều một hàng; màn hẹp thì xuống dòng
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  actionBtn: { flex: 1, minWidth: 180 },
   note: { textAlign: 'center' },
   printingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   // nhãn đã hoàn + lý do dưới món đã hoàn, thụt vào thẳng với tên món (bỏ qua cột ảnh)

@@ -1,10 +1,12 @@
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, PixelRatio, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { getPosPrinter, type PdfPage } from '@/modules/pos-printer';
 import { toast } from '@/src/components/ui/toast';
+import { clockAt, formatVnd } from '@/src/data/format';
+import type { OrderRefundRef } from '@/src/data/types';
 import {
   getReceiptDocument,
   getRefundDocument,
@@ -12,151 +14,21 @@ import {
   retryRefundDocument,
   type ReceiptDocument,
 } from '@/src/services/cashier-api';
+import { currentReceiptLocale, type ReceiptLocale } from '@/src/services/printer/receipt-labels';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { AppModal } from '../ui/app-modal';
 import { Btn } from '../ui/button';
+import { Segmented } from '../ui/segmented';
 import { Txt } from '../ui/txt';
 
 const isAbsoluteUrl = (url: string) => /^https?:\/\//i.test(url);
 
 type PdfDoc = Pick<ReceiptDocument, 'status' | 'downloadUrl' | 'errorMessage'>;
 
-/**
- * Khung hiển thị một PDF bất biến do backend lưu (bill thanh toán hoặc phiếu hoàn tiền). Mobile chỉ hiển thị trạng
- * thái và mở URL backend trả về; không tự dựng PDF khác để tránh lệch snapshot.
- */
-function PdfDocumentSection({
-  title,
-  subtitle,
-  fetchDoc,
-  retryDoc,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  fetchDoc: () => Promise<PdfDoc>;
-  retryDoc: () => Promise<PdfDoc>;
-  /** Thao tác thêm hiển thị dưới nút xem (vd. in lại phiếu hoàn). */
-  children?: ReactNode;
-}) {
-  const theme = useAppTheme();
-  const { t } = useTranslation();
-  const [doc, setDoc] = useState<PdfDoc | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/** Bề rộng tối đa của modal hoá đơn / phiếu hoàn — khổ giấy nhiệt hẹp nên không cần rộng. */
+const PDF_DIALOG_MAX_WIDTH = 520;
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setDoc(await fetchDoc());
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t('orders.pdf.loadError'));
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchDoc, t]);
-
-  useEffect(() => {
-    setDoc(null);
-    void load();
-  }, [load]);
-
-  const open = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      // presigned URL chỉ sống 10 phút nên lấy lại ngay lúc mở
-      const fresh = await fetchDoc();
-      setDoc(fresh);
-      if (fresh.status !== 'READY' || !fresh.downloadUrl) return;
-      if (!isAbsoluteUrl(fresh.downloadUrl)) {
-        // kho local của backend cần JWT, trình duyệt không gửi được
-        toast.info(t('orders.pdf.localStorageHint'), 3, undefined, false);
-        return;
-      }
-      await WebBrowser.openBrowserAsync(fresh.downloadUrl);
-    } catch (failure) {
-      toast.fail(failure instanceof Error ? failure.message : t('orders.pdf.loadError'), 3, undefined, false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const retry = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      setDoc(await retryDoc());
-    } catch (failure) {
-      toast.fail(failure instanceof Error ? failure.message : t('orders.pdf.loadError'), 3, undefined, false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  let content;
-  if (loading && !doc) {
-    content = <ActivityIndicator color={theme.brand_primary} />;
-  } else if (error && !doc) {
-    content = (
-      <>
-        <Txt variant="caption" color={theme.brand_error}>
-          {error}
-        </Txt>
-        <Btn label={t('common.retry')} size="sm" variant="ghost" onPress={() => void load()} />
-      </>
-    );
-  } else if (doc?.status === 'READY') {
-    content = (
-      <Btn label={t('orders.pdf.view')} icon="receipt" block variant="ghost" loading={busy} onPress={() => void open()} />
-    );
-  } else if (doc?.status === 'FAILED') {
-    content = (
-      <>
-        <Txt variant="caption" color={theme.brand_error}>
-          {t('orders.pdf.failed')}
-          {doc.errorMessage ? `: ${doc.errorMessage}` : ''}
-        </Txt>
-        <Btn label={t('orders.pdf.retry')} icon="refresh" size="sm" variant="ghost" loading={busy} onPress={() => void retry()} />
-      </>
-    );
-  } else if (doc?.status === 'PENDING') {
-    content = (
-      <>
-        <Txt variant="caption" muted>
-          {t('orders.pdf.generating')}
-        </Txt>
-        <Btn label={t('orders.pdf.refresh')} icon="refresh" size="sm" variant="ghost" onPress={() => void load()} />
-      </>
-    );
-  } else if (doc?.status === 'DISABLED') {
-    content = (
-      <Txt variant="caption" muted>
-        {t('orders.pdf.disabled')}
-      </Txt>
-    );
-  }
-
-  return (
-    <View style={[styles.box, { borderColor: theme.border_color_thin }]}>
-      <Txt variant="bodyStrong">{title}</Txt>
-      {subtitle ? (
-        <Txt variant="caption" muted>
-          {subtitle}
-        </Txt>
-      ) : null}
-      {content}
-      {children}
-    </View>
-  );
-}
-
-/** Bề rộng tối đa của modal hoá đơn — hoá đơn là khổ giấy nhiệt hẹp nên không cần rộng. */
-const INVOICE_MAX_WIDTH = 520;
-
-type InvoiceView =
+type PdfView =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'pending' }
@@ -168,31 +40,31 @@ type InvoiceView =
   | { kind: 'pages'; pages: PdfPage[] };
 
 /**
- * Modal xem hoá đơn: tải PDF bill backend đã lưu, vẽ từng trang thành ảnh (module native `PosPrinter.renderPdf`) và
- * hiện ngay trong modal; nút "In hoá đơn" ở chân modal gửi lệnh in lại tới máy in của quầy (`onPrint`).
+ * Nội dung modal xem PDF bất biến do backend lưu (bill thanh toán hoặc phiếu hoàn tiền): tải PDF, vẽ từng trang thành
+ * ảnh (module native `PosPrinter.renderPdf`) và hiện ngay trong modal. Mobile không tự dựng PDF khác để tránh lệch
+ * snapshot. `fetchDoc` / `retryDoc` phải giữ nguyên tham chiếu (useCallback): đổi tham chiếu là tải lại.
  */
-export function ReceiptPdfDialog({
-  visible,
-  orderId,
-  orderCode,
-  printing,
-  onPrint,
-  onClose,
+function PdfPages({
+  active,
+  fetchDoc,
+  retryDoc,
+  loadingText,
+  maxHeight,
 }: {
-  visible: boolean;
-  orderId: string;
-  orderCode: string;
-  printing: boolean;
-  onPrint: () => void;
-  onClose: () => void;
+  active: boolean;
+  fetchDoc: () => Promise<PdfDoc>;
+  retryDoc: () => Promise<PdfDoc>;
+  loadingText: string;
+  /** Chiều cao tối đa vùng cuộn trang PDF; mặc định 62% màn hình. */
+  maxHeight?: number;
 }) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const [view, setView] = useState<InvoiceView>({ kind: 'loading' });
+  const [view, setView] = useState<PdfView>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
   // bề rộng vùng hiện trang PDF = bề rộng modal trừ lề 20 mỗi bên (xem AppModal)
-  const pageWidth = Math.min(INVOICE_MAX_WIDTH, windowWidth - 48) - 40;
+  const pageWidth = Math.min(PDF_DIALOG_MAX_WIDTH, windowWidth - 48) - 40;
 
   const show = useCallback(
     async (doc: PdfDoc) => {
@@ -224,8 +96,8 @@ export function ReceiptPdfDialog({
   );
 
   useEffect(() => {
-    if (visible) void load(() => getReceiptDocument(orderId));
-  }, [visible, orderId, load]);
+    if (active) void load(fetchDoc);
+  }, [active, fetchDoc, load]);
 
   const openExternal = async (url: string) => {
     if (busy) return;
@@ -239,69 +111,62 @@ export function ReceiptPdfDialog({
     }
   };
 
-  let content: ReactNode;
   switch (view.kind) {
     case 'loading':
-      content = (
+      return (
         <View style={styles.center}>
           <ActivityIndicator color={theme.brand_primary} />
           <Txt variant="caption" muted>
-            {t('orders.pdf.loading')}
+            {loadingText}
           </Txt>
         </View>
       );
-      break;
     case 'error':
-      content = (
+      return (
         <View style={styles.center}>
           <Txt variant="caption" color={theme.brand_error}>
             {view.message}
           </Txt>
-          <Btn label={t('common.retry')} size="sm" variant="ghost" onPress={() => void load(() => getReceiptDocument(orderId))} />
+          <Btn label={t('common.retry')} size="sm" variant="ghost" onPress={() => void load(fetchDoc)} />
         </View>
       );
-      break;
     case 'pending':
-      content = (
+      return (
         <View style={styles.center}>
           <Txt variant="caption" muted>
             {t('orders.pdf.generating')}
           </Txt>
-          <Btn label={t('orders.pdf.refresh')} icon="refresh" size="sm" variant="ghost" onPress={() => void load(() => getReceiptDocument(orderId))} />
+          <Btn label={t('orders.pdf.refresh')} icon="refresh" size="sm" variant="ghost" onPress={() => void load(fetchDoc)} />
         </View>
       );
-      break;
     case 'failed':
-      content = (
+      return (
         <View style={styles.center}>
           <Txt variant="caption" color={theme.brand_error}>
             {t('orders.pdf.failed')}
             {view.message ? `: ${view.message}` : ''}
           </Txt>
-          <Btn label={t('orders.pdf.retry')} icon="refresh" size="sm" variant="ghost" onPress={() => void load(() => retryReceiptDocument(orderId))} />
+          <Btn label={t('orders.pdf.retry')} icon="refresh" size="sm" variant="ghost" onPress={() => void load(retryDoc)} />
         </View>
       );
-      break;
     case 'disabled':
-      content = (
+      return (
         <View style={styles.center}>
           <Txt variant="caption" muted>
             {t('orders.pdf.disabled')}
           </Txt>
         </View>
       );
-      break;
     case 'local':
-      content = (
+      return (
         <View style={styles.center}>
           <Txt variant="caption" muted>
             {t('orders.pdf.localStorageHint')}
           </Txt>
         </View>
       );
-      break;
     case 'external':
-      content = (
+      return (
         <View style={styles.center}>
           <Txt variant="caption" muted>
             {t('orders.pdf.needsUpdate')}
@@ -309,10 +174,13 @@ export function ReceiptPdfDialog({
           <Btn label={t('orders.pdf.openExternal')} icon="receipt" variant="ghost" loading={busy} onPress={() => void openExternal(view.url)} />
         </View>
       );
-      break;
     case 'pages':
-      content = (
-        <ScrollView style={{ maxHeight: windowHeight * 0.62 }} contentContainerStyle={styles.pages}>
+      return (
+        <ScrollView
+          style={{ maxHeight: maxHeight ?? windowHeight * 0.62 }}
+          contentContainerStyle={styles.pages}
+          // nằm trong vùng cuộn khác (màn thanh toán thành công) vẫn cuộn riêng được trên Android
+          nestedScrollEnabled>
           {view.pages.map((page) => (
             // Image của React Native (không dùng expo-image) để giữ blur của AppModal — xem DialogItemImage
             <Image
@@ -325,8 +193,102 @@ export function ReceiptPdfDialog({
           ))}
         </ScrollView>
       );
-      break;
   }
+}
+
+/**
+ * Chọn ngôn ngữ bill trước khi in (vd. khách nước ngoài cần bản tiếng Anh) mà không phải đổi ngôn ngữ cả app. Mỗi lần mở
+ * modal quay về ngôn ngữ app; đổi ngôn ngữ thì PDF tải lại đúng bản đó để xem trước, nút in in đúng bản đang xem.
+ */
+function usePrintLocale(visible: boolean) {
+  const [locale, setLocale] = useState<ReceiptLocale>(currentReceiptLocale);
+  useEffect(() => {
+    if (visible) setLocale(currentReceiptLocale());
+  }, [visible]);
+  return [locale, setLocale] as const;
+}
+
+function LanguagePicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: ReceiptLocale;
+  onChange: (locale: ReceiptLocale) => void;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.languageRow}>
+      <Txt variant="caption" muted>
+        {t('orders.pdf.language')}
+      </Txt>
+      <Segmented<ReceiptLocale>
+        value={value}
+        options={[
+          { value: 'vi', label: t('account.language.vi') },
+          { value: 'en', label: t('account.language.en') },
+        ]}
+        onChange={(next) => {
+          if (!disabled) onChange(next);
+        }}
+      />
+    </View>
+  );
+}
+
+/**
+ * PDF bill backend đã lưu, hiện ngay tại chỗ (không có modal riêng) — dùng ở màn thanh toán thành công để thu ngân / khách
+ * xem đúng bản bill vừa in, theo ngôn ngữ đã chọn cạnh ô số bàn.
+ */
+export function ReceiptPdfPreview({
+  orderId,
+  locale,
+  active = true,
+  maxHeight,
+}: {
+  orderId: string;
+  locale: ReceiptLocale;
+  active?: boolean;
+  maxHeight?: number;
+}) {
+  const { t } = useTranslation();
+  const fetchDoc = useCallback(() => getReceiptDocument(orderId, locale), [orderId, locale]);
+  const retryDoc = useCallback(() => retryReceiptDocument(orderId, locale), [orderId, locale]);
+  return (
+    <PdfPages
+      active={active}
+      fetchDoc={fetchDoc}
+      retryDoc={retryDoc}
+      loadingText={t('orders.pdf.loading')}
+      maxHeight={maxHeight}
+    />
+  );
+}
+
+/**
+ * Modal xem hoá đơn: hiện PDF bill backend đã lưu ngay trong modal, theo ngôn ngữ chọn ở đầu modal; nút "In hoá đơn" ở
+ * chân modal gửi lệnh in lại đúng bản đó tới máy in của quầy (`onPrint`).
+ */
+export function ReceiptPdfDialog({
+  visible,
+  orderId,
+  orderCode,
+  printing,
+  onPrint,
+  onClose,
+}: {
+  visible: boolean;
+  orderId: string;
+  orderCode: string;
+  printing: boolean;
+  onPrint: (locale: ReceiptLocale) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [locale, setLocale] = usePrintLocale(visible);
+  const fetchDoc = useCallback(() => getReceiptDocument(orderId, locale), [orderId, locale]);
+  const retryDoc = useCallback(() => retryReceiptDocument(orderId, locale), [orderId, locale]);
 
   return (
     <AppModal
@@ -334,41 +296,115 @@ export function ReceiptPdfDialog({
       icon="receipt"
       title={t('orders.pdf.invoiceTitle', { code: orderCode })}
       onClose={printing ? () => {} : onClose}
-      maxWidth={INVOICE_MAX_WIDTH}
+      maxWidth={PDF_DIALOG_MAX_WIDTH}
       actions={[
         { text: t('common.close'), onPress: onClose, disabled: printing },
-        { text: t('orders.pdf.print'), icon: 'print', onPress: onPrint, primary: true, loading: printing, disabled: printing },
+        {
+          text: t('orders.pdf.print'),
+          icon: 'print',
+          onPress: () => onPrint(locale),
+          primary: true,
+          loading: printing,
+          disabled: printing,
+        },
       ]}>
-      {content}
+      <View style={styles.refundBody}>
+        <LanguagePicker value={locale} onChange={setLocale} disabled={printing} />
+        <PdfPages active={visible} fetchDoc={fetchDoc} retryDoc={retryDoc} loadingText={t('orders.pdf.loading')} />
+      </View>
     </AppModal>
   );
 }
 
-/** PDF phiếu hoàn tiền của một lượt hoàn (backend lưu sau khi thu ngân xác nhận đã trả tiền). */
-export function RefundPdfSection({
+/**
+ * Modal xem phiếu hoàn tiền, cùng kiểu modal hoá đơn: hiện PDF phiếu hoàn backend đã lưu, nút "In lại phiếu hoàn" ở
+ * chân modal (`onPrint`). Đơn hoàn nhiều lượt thì chọn lượt ở đầu modal, mặc định lượt mới nhất.
+ */
+export function RefundPdfDialog({
+  visible,
   orderId,
-  refundId,
-  subtitle,
-  children,
+  orderCode,
+  refunds,
+  printing,
+  onPrint,
+  onClose,
 }: {
+  visible: boolean;
   orderId: string;
-  refundId: string;
-  subtitle?: string;
-  children?: ReactNode;
+  orderCode: string;
+  /** cũ trước mới sau */
+  refunds: OrderRefundRef[];
+  printing: boolean;
+  onPrint: (refundId: string, locale: ReceiptLocale) => void;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const fetchDoc = useCallback(() => getRefundDocument(orderId, refundId), [orderId, refundId]);
-  const retryDoc = useCallback(() => retryRefundDocument(orderId, refundId), [orderId, refundId]);
+  const [locale, setLocale] = usePrintLocale(visible);
+  const latestId = refunds[refunds.length - 1]?.id;
+  const [selectedId, setSelectedId] = useState(latestId);
+
+  // mỗi lần mở modal quay về lượt hoàn mới nhất
+  useEffect(() => {
+    if (visible) setSelectedId(latestId);
+  }, [visible, latestId]);
+
+  const refund = refunds.find((r) => r.id === selectedId) ?? refunds[refunds.length - 1];
+  const refundId = refund?.id ?? '';
+  const fetchDoc = useCallback(() => getRefundDocument(orderId, refundId, locale), [orderId, refundId, locale]);
+  const retryDoc = useCallback(() => retryRefundDocument(orderId, refundId, locale), [orderId, refundId, locale]);
+  const meta = refund
+    ? [refund.amount !== undefined ? formatVnd(refund.amount) : null, refund.at ? clockAt(refund.at) : null]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
   return (
-    <PdfDocumentSection title={t('refund.pdf.title')} subtitle={subtitle} fetchDoc={fetchDoc} retryDoc={retryDoc}>
-      {children}
-    </PdfDocumentSection>
+    <AppModal
+      visible={visible}
+      icon="orders"
+      title={t('refund.pdf.dialogTitle', { code: orderCode })}
+      onClose={printing ? () => {} : onClose}
+      maxWidth={PDF_DIALOG_MAX_WIDTH}
+      actions={[
+        { text: t('common.close'), onPress: onClose, disabled: printing },
+        {
+          text: t('refund.pdf.reprint'),
+          icon: 'print',
+          onPress: () => onPrint(refundId, locale),
+          primary: true,
+          loading: printing,
+          disabled: printing || !refund,
+        },
+      ]}>
+      <View style={styles.refundBody}>
+        <LanguagePicker value={locale} onChange={setLocale} disabled={printing} />
+        {refunds.length > 1 ? (
+          <Segmented
+            value={refundId}
+            options={refunds.map((r, index) => ({ value: r.id, label: t('refund.pdf.index', { index: index + 1 }) }))}
+            onChange={setSelectedId}
+            style={styles.refundTabs}
+          />
+        ) : null}
+        {meta ? (
+          <Txt variant="caption" muted style={styles.refundMeta}>
+            {meta}
+          </Txt>
+        ) : null}
+        {refund ? (
+          <PdfPages active={visible} fetchDoc={fetchDoc} retryDoc={retryDoc} loadingText={t('refund.pdf.loading')} />
+        ) : null}
+      </View>
+    </AppModal>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { gap: 8, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
   center: { alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 32, minHeight: 160 },
   pages: { gap: 12, alignItems: 'center' },
   page: { backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth },
+  refundBody: { gap: 10 },
+  languageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10 },
+  refundTabs: { flexWrap: 'wrap', justifyContent: 'center' },
+  refundMeta: { textAlign: 'center' },
 });

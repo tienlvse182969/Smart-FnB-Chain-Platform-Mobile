@@ -4,8 +4,15 @@ import QRCode from 'react-native-qrcode-svg';
 import { receiptLineViews, type LineView } from '@/src/components/pos/order-line-view';
 import { absoluteLogoUrl } from '@/src/services/branding-api';
 import { EMPTY_RECEIPT_FOOTER, type OrderReceipt, type ReceiptFooter } from '@/src/services/cashier-api';
-import { methodLabel, money, receiptTime, wifiQrPayload } from '@/src/services/printer/format';
+import { branchLabel, methodLabel, money, receiptTime, wifiQrPayload } from '@/src/services/printer/format';
 import { PRINT_WIDTH_DOTS } from '@/src/services/printer/raster';
+import {
+  currentReceiptLocale,
+  localizeLineView,
+  receiptLabels,
+  type ReceiptLabels,
+  type ReceiptLocale,
+} from '@/src/services/printer/receipt-labels';
 import { POWERED_BY } from '@/src/services/printer/receipt-layout';
 import { fontFamily } from '@/src/theme/typography';
 
@@ -84,7 +91,7 @@ function Bullets({ lines }: { lines: string[] }) {
  * ghi chú là dòng gạch đầu dòng "• Ghi chú: Ít ngọt".
  * Giống bảng món của bill PDF ở backend (`receipt-pdf.service.ts` → `itemsTable`).
  */
-function ItemLine({ line, last }: { line: LineView; last: boolean }) {
+function ItemLine({ line, last, t }: { line: LineView; last: boolean; t: ReceiptLabels }) {
   return (
     <View style={[styles.item, !last && styles.itemDivider]}>
       <View style={styles.pair}>
@@ -115,7 +122,7 @@ function ItemLine({ line, last }: { line: LineView; last: boolean }) {
       ) : (
         <Bullets lines={line.details} />
       )}
-      {line.note ? <Bullets lines={[`Ghi chú: ${line.note}`]} /> : null}
+      {line.note ? <Bullets lines={[`${t.note}: ${line.note}`]} /> : null}
     </View>
   );
 }
@@ -125,7 +132,16 @@ function ItemLine({ line, last }: { line: LineView; last: boolean }) {
  * riêng thì in logo mặc định của nền tảng. `logoRatio` là tỉ lệ rộng / cao của logo riêng (đọc lúc tải trước); không biết
  * tỉ lệ thì để logo trên cùng như logo ngang.
  */
-function SellerHeader({ seller, logoRatio }: { seller: OrderReceipt['seller']; logoRatio?: number }) {
+function SellerHeader({
+  seller,
+  logoRatio,
+  locale,
+}: {
+  seller: OrderReceipt['seller'];
+  logoRatio?: number;
+  locale: ReceiptLocale;
+}) {
+  const phone = receiptLabels(locale).phone;
   const custom = absoluteLogoUrl(seller.logoUrl);
   const source = custom ? { uri: custom } : PLATFORM_RECEIPT_LOGO;
   const ratio = custom ? logoRatio : PLATFORM_LOGO_RATIO;
@@ -139,9 +155,9 @@ function SellerHeader({ seller, logoRatio }: { seller: OrderReceipt['seller']; l
         </View>
         <View style={styles.grow}>
           <Text style={[styles.text, styles.title]}>{seller.name}</Text>
-          <Text style={styles.text}>{seller.branchName}</Text>
+          <Text style={styles.text}>{branchLabel(seller.branchName, locale)}</Text>
           {seller.address ? <Text style={[styles.text, styles.small]}>{seller.address}</Text> : null}
-          {seller.phone ? <Text style={[styles.text, styles.small]}>ĐT: {seller.phone}</Text> : null}
+          {seller.phone ? <Text style={[styles.text, styles.small]}>{phone}: {seller.phone}</Text> : null}
         </View>
       </View>
     );
@@ -151,64 +167,83 @@ function SellerHeader({ seller, logoRatio }: { seller: OrderReceipt['seller']; l
     <>
       <Image source={source} style={styles.logo} resizeMode="contain" />
       <Text style={[styles.text, styles.title, styles.center]}>{seller.name}</Text>
-      <Text style={[styles.text, styles.center]}>{seller.branchName}</Text>
+      <Text style={[styles.text, styles.center]}>{branchLabel(seller.branchName, locale)}</Text>
       {seller.address ? <Text style={[styles.text, styles.small, styles.center]}>{seller.address}</Text> : null}
-      {seller.phone ? <Text style={[styles.text, styles.small, styles.center]}>ĐT: {seller.phone}</Text> : null}
+      {seller.phone ? <Text style={[styles.text, styles.small, styles.center]}>{phone}: {seller.phone}</Text> : null}
     </>
   );
 }
 
-export function BillSheet({ receipt, logoRatio }: { receipt: OrderReceipt; logoRatio?: number }) {
+/** Bill dựng trên app khi chưa có ảnh từ PDF của backend; chữ cố định theo ngôn ngữ app như bill PDF. */
+export function BillSheet({
+  receipt,
+  logoRatio,
+  locale: requestedLocale,
+}: {
+  receipt: OrderReceipt;
+  logoRatio?: number;
+  locale?: ReceiptLocale;
+}) {
+  const locale = requestedLocale ?? currentReceiptLocale();
   const { seller, payment } = receipt;
-  const lines = receiptLineViews(receipt.items);
+  const t = receiptLabels(locale);
+  const lines = receiptLineViews(receipt.items).map((line) => localizeLineView(line, t));
   return (
     <View style={styles.sheet}>
-      <SellerHeader seller={seller} logoRatio={logoRatio} />
+      <SellerHeader seller={seller} logoRatio={logoRatio} locale={locale} />
 
       <Dash />
       {/* từ đây xuống cuối phiếu theo đúng thứ tự, chữ và cách ghi tiền của bill PDF (`receipt-pdf.service.ts` → `render`) */}
-      <Text style={[styles.text, styles.title, styles.center]}>HÓA ĐƠN</Text>
+      <Text style={[styles.text, styles.title, styles.center]}>{t.billTitle}</Text>
       {receipt.tableNumber != null ? (
         <>
-          <Text style={[styles.text, styles.center]}>SỐ BÀN</Text>
+          <Text style={[styles.text, styles.center]}>{t.tableNumber}</Text>
           <Text style={styles.bigNumber}>{receipt.tableNumber}</Text>
         </>
       ) : null}
-      <Text style={styles.text}>Mã đơn: {receipt.orderCode}</Text>
-      <Text style={styles.text}>Thời gian: {receiptTime(receipt.paidAt)}</Text>
-      {receipt.cashier ? <Text style={styles.text}>Thu ngân: {receipt.cashier}</Text> : null}
+      <Text style={styles.text}>
+        {t.orderCode}: {receipt.orderCode}
+      </Text>
+      <Text style={styles.text}>
+        {t.time}: {receiptTime(receipt.paidAt, locale)}
+      </Text>
+      {receipt.cashier ? (
+        <Text style={styles.text}>
+          {t.cashier}: {receipt.cashier}
+        </Text>
+      ) : null}
       <Dash />
 
       <View style={[styles.pair, styles.tableHead]}>
-        <Text style={[styles.text, styles.strong]}>Món</Text>
-        <Text style={[styles.text, styles.strong]}>Thành tiền (₫)</Text>
+        <Text style={[styles.text, styles.strong]}>{t.item}</Text>
+        <Text style={[styles.text, styles.strong]}>{t.amount}</Text>
       </View>
 
       {lines.map((line, i) => (
-        <ItemLine key={line.key} line={line} last={i === lines.length - 1} />
+        <ItemLine key={line.key} line={line} last={i === lines.length - 1} t={t} />
       ))}
 
       <Dash />
-      <Pair label="TỔNG CỘNG" value={money(receipt.totalAmount, VND)} big />
+      <Pair label={t.total} value={money(receipt.totalAmount, VND)} big />
       {payment ? (
         <>
-          <Pair label="Thanh toán" value={methodLabel(payment.method)} />
-          {payment.tenderedAmount ? <Pair label="Tiền khách đưa" value={money(payment.tenderedAmount, VND)} /> : null}
-          {payment.changeAmount ? <Pair label="Tiền thừa" value={money(payment.changeAmount, VND)} /> : null}
+          <Pair label={t.payment} value={methodLabel(payment.method, locale)} />
+          {payment.tenderedAmount ? <Pair label={t.tendered} value={money(payment.tenderedAmount, VND)} /> : null}
+          {payment.changeAmount ? <Pair label={t.change} value={money(payment.changeAmount, VND)} /> : null}
         </>
       ) : null}
-      <SheetFooter footer={receipt.footer ?? EMPTY_RECEIPT_FOOTER} />
+      <SheetFooter footer={receipt.footer ?? EMPTY_RECEIPT_FOOTER} t={t} />
     </View>
   );
 }
 
 /** Phần Store Manager tuỳ biến (BM-08): wifi, QR đánh giá quán, lời nhắn cuối phiếu. */
-function SheetFooter({ footer }: { footer: ReceiptFooter }) {
+function SheetFooter({ footer, t }: { footer: ReceiptFooter; t: ReceiptLabels }) {
   const wifi = wifiQrPayload(footer.wifiName, footer.wifiPassword);
   // mã Wi-Fi + mã đánh giá: có cả hai thì đặt cạnh nhau như bill PDF (`receipt-pdf.service.ts` → `qrCodes`)
   const codes = [
-    ...(wifi ? [{ key: 'wifi', value: wifi, label: 'Quét để vào Wi-Fi' }] : []),
-    ...(footer.reviewUrl ? [{ key: 'review', value: footer.reviewUrl, label: 'Quét để đánh giá quán' }] : []),
+    ...(wifi ? [{ key: 'wifi', value: wifi, label: t.wifiQr }] : []),
+    ...(footer.reviewUrl ? [{ key: 'review', value: footer.reviewUrl, label: t.reviewQr }] : []),
   ];
   return (
     <>
@@ -216,9 +251,15 @@ function SheetFooter({ footer }: { footer: ReceiptFooter }) {
         <>
           <Dash />
           <Text style={[styles.text, styles.strong, styles.center]}>WIFI</Text>
-          {footer.wifiName ? <Text style={[styles.text, styles.center]}>Tên: {footer.wifiName}</Text> : null}
+          {footer.wifiName ? (
+            <Text style={[styles.text, styles.center]}>
+              {t.wifiName}: {footer.wifiName}
+            </Text>
+          ) : null}
           {footer.wifiPassword ? (
-            <Text style={[styles.text, styles.center]}>Mật khẩu: {footer.wifiPassword}</Text>
+            <Text style={[styles.text, styles.center]}>
+              {t.wifiPassword}: {footer.wifiPassword}
+            </Text>
           ) : null}
         </>
       ) : null}
@@ -241,8 +282,8 @@ function SheetFooter({ footer }: { footer: ReceiptFooter }) {
         </>
       ) : null}
       <Dash />
-      <Text style={[styles.text, styles.small, styles.center]}>Phiếu thanh toán nội bộ – không phải hóa đơn điện tử.</Text>
-      <Text style={[styles.text, styles.center]}>{footer.note ?? 'Cảm ơn quý khách!'}</Text>
+      <Text style={[styles.text, styles.small, styles.center]}>{t.billNotice}</Text>
+      <Text style={[styles.text, styles.center]}>{footer.note ?? t.thanks}</Text>
       {/* dòng cuối của mọi bill, như bill PDF của backend */}
       <Text style={[styles.text, styles.small, styles.center, styles.gapTop]}>{POWERED_BY}</Text>
     </>
