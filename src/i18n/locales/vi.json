@@ -354,7 +354,6 @@
     "pairCta": "Ghép màn hình khách",
     "pairAnother": "Ghép máy khác",
     "replaceNote": "Ghép máy mới thì máy đang ghép tự bị gỡ khỏi quầy. Thu hồi hẳn do Quản lý thực hiện.",
-    "pairedAt": "ghép lúc {{time}}",
     "disconnectedHint": "Khi thu QR, mã sẽ hiện ngay trên máy này để xoay cho khách quét.",
     "disconnectedOnLogout": "Hệ thống đã ngắt kết nối màn hình phía khách",
     "simulateDisconnect": "Giả lập: màn hình khách mất kết nối",
