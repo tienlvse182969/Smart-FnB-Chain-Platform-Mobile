@@ -24,6 +24,8 @@ export const WAIT_LEVEL_COLOR = {
   trễ: { bg: '#FBDBD8', border: '#C0392B' },
 } as const;
 
+const ACTION_BLACK = '#111111';
+
 /** Số dòng hiện sẵn trên thẻ; phần còn lại bấm "+N phần nữa" để mở. */
 const MAX_VISIBLE_CUPS = 4;
 
@@ -50,8 +52,9 @@ function BigButton({
   disabled?: boolean;
 }) {
   const theme = useAppTheme();
-  const bg = active ? theme.brand_primary : theme.fill_base;
-  const fg = active ? theme.brand_on_primary : theme.color_text_base;
+  // nút chính dưới thẻ (Bắt đầu làm / Đã thực hiện xong / Xong tất cả) luôn đen, không theo màu thương hiệu
+  const bg = active ? ACTION_BLACK : theme.fill_base;
+  const fg = active ? '#FFFFFF' : theme.color_text_base;
   return (
     <Pressable
       onPress={onPress}
@@ -60,7 +63,7 @@ function BigButton({
         styles.bigBtn,
         small && styles.smallBtn,
         flex && { flexGrow: 1 },
-        { backgroundColor: bg, borderColor: theme.border_color_base },
+        { backgroundColor: bg, borderColor: active ? ACTION_BLACK : theme.border_color_base },
         disabled && !loading && styles.btnDisabled,
         pressed && { opacity: 0.7 },
       ]}>
@@ -113,16 +116,16 @@ export function BatchCard({
   const visibleEntries = hiddenCount > 0 ? batch.entries.slice(0, MAX_VISIBLE_CUPS) : batch.entries;
 
   return (
+    // Giấy sticky note dán lên bảng: giấy màu pastel góc vuông, không viền, dải keo phía trên, bóng đổ đậm về phía dưới.
+    // Màu giấy theo trạng thái mẻ; mức chờ báo bằng nhãn "Khách chờ" có nền màu.
     <View
       style={[
         styles.card,
-        {
-          backgroundColor: theme.fill_base,
-          borderColor: level?.border ?? theme.border_color_thin,
-          borderWidth: level ? 2 : StyleSheet.hairlineWidth,
-        },
+        { backgroundColor: started ? PAPER.started : PAPER.waiting },
       ]}>
-      {level ? <View style={[styles.levelStrip, { backgroundColor: level.border }]} /> : null}
+      <View style={styles.cardInner}>
+      {/* dải keo phía trên của tờ note, hơi sẫm hơn phần giấy còn lại */}
+      <View pointerEvents="none" style={styles.glueStrip} />
       {/* Ảnh nhỏ bên trái để nhận món nhanh; tên món chiếm phần còn lại, số ly + thời gian chờ
           nằm dòng dưới để không lẹm tên. */}
       <View style={styles.headRow}>
@@ -229,7 +232,7 @@ export function BatchCard({
       <View style={styles.btnRow}>
         {started ? (
           <BigButton
-            label={single ? t('baristaQueue.finishCup') : t('baristaQueue.finishBatch')}
+            label={single ? t('baristaQueue.finishSingle') : t('baristaQueue.finishBatch')}
             icon="done"
             active
             flex
@@ -249,23 +252,43 @@ export function BatchCard({
           />
         )}
       </View>
+      {/* mép dưới hơi cong lên: dải bóng mờ dọc cạnh dưới */}
+      <View pointerEvents="none" style={styles.curlShade} />
+      </View>
     </View>
   );
 }
 
+/** Màu giấy note cố định (không theo màu thương hiệu): vàng = chưa bắt đầu, xanh = đang pha. */
+const PAPER = { waiting: '#FFF8C9', started: '#D4EBFF' } as const;
+
 const styles = StyleSheet.create({
   // flexGrow: giãn bằng thẻ cao nhất cùng hàng trong lưới; nút bấm luôn nằm đáy thẻ (btnRow marginTop auto)
-  card: { flexGrow: 1, borderRadius: 6, padding: 14, gap: 10, overflow: 'hidden' },
-  levelStrip: { position: 'absolute', top: 0, left: 0, right: 0, height: 6 },
+  // góc gần vuông như giấy thật; bóng lệch xuống dưới để tờ giấy như hơi tách khỏi bảng ở mép dưới
+  card: {
+    flexGrow: 1,
+    borderRadius: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.28,
+    shadowRadius: 7,
+    shadowOffset: { width: 1, height: 6 },
+    elevation: 6,
+  },
+  // paddingTop chừa dải keo phía trên để nội dung không nằm đè lên
+  cardInner: { flexGrow: 1, borderRadius: 2, padding: 14, paddingTop: 22, gap: 10, overflow: 'hidden' },
+  glueStrip: { position: 'absolute', top: 0, left: 0, right: 0, height: 18, backgroundColor: 'rgba(0,0,0,0.035)' },
+  curlShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 10, backgroundColor: 'rgba(0,0,0,0.045)' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: { width: 64, height: 64, borderRadius: 8 },
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   head: { flex: 1, gap: 4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { flexShrink: 1, fontFamily: fontFamily.bold, fontSize: 17, lineHeight: 22 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  meta: { flexShrink: 1, fontSize: 14 },
-  waitBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  // luôn 3 dòng trên mọi thẻ: tên món / "… ly · Đang pha" / nhãn "Khách chờ" riêng một dòng
+  metaRow: { alignItems: 'flex-start', gap: 4 },
+  meta: { fontSize: 14 },
+  // lệch trái 6 = phần đệm của nền màu, để chữ "Khách chờ" thẳng hàng với dòng "… ly" khi chưa có màu
+  waitBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, marginLeft: -6 },
   wait: { fontFamily: fontFamily.bold, fontSize: 13, lineHeight: 18 },
   moreBtn: { alignSelf: 'flex-start', paddingVertical: 4 },
   moreText: { fontFamily: fontFamily.bold, fontSize: 13, textDecorationLine: 'underline' },
