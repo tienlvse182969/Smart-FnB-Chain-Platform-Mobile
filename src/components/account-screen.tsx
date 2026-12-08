@@ -18,6 +18,7 @@ import { useStore } from '@/src/data/store';
 import type { StaffRole } from '@/src/data/types';
 import { setAppLanguage, type AppLanguage } from '@/src/i18n';
 import { APP_VERSION } from '@/src/lib/app-version';
+import { absoluteAssetUrl } from '@/src/lib/api-client';
 import { openPrivacyPolicy } from '@/src/lib/legal-links';
 import { staffRoleKey } from '@/src/i18n/labels';
 import { getProfile } from '@/src/services/auth-api';
@@ -172,13 +173,19 @@ function AccountBody({ role, children, settings }: AccountProps) {
   const displayName = state.currentUser?.name || accountName || user?.email || staff.name;
   // chi nhánh nhân viên đang làm, lấy từ DB qua GET /auth/profile; chưa có thì chỉ hiện vai trò
   const [branchName, setBranchName] = useState<string | null>(null);
+  // ảnh chi nhánh làm nền thẻ hồ sơ; tải lỗi thì quay về nền thường
+  const [branchImage, setBranchImage] = useState<string | null>(null);
+  const [imageFailed, setImageFailed] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   useEffect(() => {
     if (!user) return;
     let active = true;
     getProfile()
       .then((profile) => {
-        if (active) setBranchName(profile.branchName);
+        if (!active) return;
+        setBranchName(profile.branchName);
+        setBranchImage(absoluteAssetUrl(profile.branchImageUrl) ?? null);
+        setImageFailed(false);
       })
       .catch(() => undefined);
     return () => {
@@ -192,10 +199,25 @@ function AccountBody({ role, children, settings }: AccountProps) {
     styles.card,
     { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin },
   ];
+  const hasImage = !!branchImage && !imageFailed;
+  // chữ trắng khi nằm trên ảnh nền (đã phủ lớp tối)
+  const onImage = '#FFFFFF';
+  const onImageSoft = 'rgba(255,255,255,0.85)';
 
   return (
     <ScrollView contentContainerStyle={styles.pad}>
         <View style={[...cardStyle, styles.profileCard]}>
+          {hasImage ? (
+            <>
+              <Image
+                source={{ uri: branchImage }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+                onError={() => setImageFailed(true)}
+              />
+              <View style={[StyleSheet.absoluteFill, styles.imageScrim]} />
+            </>
+          ) : null}
           <View
             style={[
               styles.avatar,
@@ -203,23 +225,36 @@ function AccountBody({ role, children, settings }: AccountProps) {
             ]}>
             <Icon name="employee" size={34} color={theme.color_text_base} />
           </View>
-          <Txt variant="h2" numberOfLines={1} style={styles.profileName}>
+          <Txt
+            variant="h2"
+            numberOfLines={1}
+            color={hasImage ? onImage : undefined}
+            style={styles.profileName}>
             {displayName}
           </Txt>
           {email ? (
-            <Txt variant="body" muted numberOfLines={1}>
+            <Txt
+              variant="body"
+              muted={!hasImage}
+              color={hasImage ? onImageSoft : undefined}
+              numberOfLines={1}>
               {email}
             </Txt>
           ) : null}
-          <Txt variant="caption" muted style={styles.profileRole}>
+          <Txt
+            variant="caption"
+            muted={!hasImage}
+            color={hasImage ? onImageSoft : undefined}
+            style={styles.profileRole}>
             {t(staffRoleKey[role])}
             {branchName ? ` · ${t('account.branch', { name: branchName })}` : ''}
           </Txt>
+          {/* nền màu chủ đạo của thương hiệu nên đọc rõ cả khi thẻ có ảnh chi nhánh */}
           <Btn
             label={t('account.logout')}
             icon="logout"
             block
-            variant="ghost"
+            variant="primary"
             style={styles.logout}
             loading={loggingOut}
             onPress={async () => {
@@ -291,7 +326,7 @@ const styles = StyleSheet.create({
   pad: { padding: 16, gap: 8 },
   // bo góc 14 khớp các nhóm cài đặt (`SettingsSection`)
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, padding: 16, gap: 6, marginBottom: 8 },
-  profileCard: { alignItems: 'center', paddingVertical: 24, gap: 4 },
+  profileCard: { alignItems: 'center', paddingVertical: 24, gap: 4, overflow: 'hidden' },
   avatar: {
     width: 72,
     height: 72,
@@ -305,6 +340,8 @@ const styles = StyleSheet.create({
   profileName: { textAlign: 'center', fontFamily: fontFamily.bold, fontSize: 22, lineHeight: 28, marginTop: 8 },
   profileRole: { marginTop: 2 },
   logout: { marginTop: 14 },
+  // lớp tối phủ ảnh chi nhánh để chữ trắng luôn đọc được
+  imageScrim: { backgroundColor: 'rgba(0,0,0,0.45)' },
   footer: { alignItems: 'center', gap: 4, marginTop: 24, marginBottom: 4 },
   logo: { width: 120, height: 50, opacity: 0.85 },
 });

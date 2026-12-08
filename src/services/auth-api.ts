@@ -15,6 +15,8 @@ export async function me() {
 export type MyProfile = {
   fullName: string | null;
   branchName: string | null;
+  /** Ảnh bìa chi nhánh (`/uploads/branches/...` hoặc URL); null nếu chi nhánh chưa có ảnh. */
+  branchImageUrl?: string | null;
 };
 
 export async function getProfile() {
