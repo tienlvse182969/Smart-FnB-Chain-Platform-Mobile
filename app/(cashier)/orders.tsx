@@ -196,26 +196,28 @@ export default function OrdersScreen() {
             />
           }
         />
-        <Segmented<'today' | 'recent'>
-          value={range}
-          onChange={setRange}
-          style={styles.filter}
-          options={[
-            { value: 'today', label: t('refund.todayRange') },
-            { value: 'recent', label: t('refund.recentRange') },
-          ]}
-        />
-        <Segmented<Filter>
-          value={filter}
-          onChange={setFilter}
-          style={styles.filter}
-          options={[
-            { value: 'all', label: t('baristaQueue.filterAll') },
-            { value: 'active', label: t('status.order.paid') },
-            { value: 'refunded', label: t('orders.filterRefunded') },
-            { value: 'cancelled', label: t('status.order.cancelled') },
-          ]}
-        />
+        {/* lọc theo ngày và lọc theo trạng thái cùng một hàng, ngăn cách bằng vách đứng */}
+        <View style={styles.filterRow}>
+          <Segmented<'today' | 'recent'>
+            value={range}
+            onChange={setRange}
+            options={[
+              { value: 'today', label: t('refund.todayRange') },
+              { value: 'recent', label: t('refund.recentRange') },
+            ]}
+          />
+          <View style={[styles.filterDivider, { backgroundColor: theme.border_color_thin }]} />
+          <Segmented<Filter>
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: t('baristaQueue.filterAll') },
+              { value: 'active', label: t('status.order.paid') },
+              { value: 'refunded', label: t('orders.filterRefunded') },
+              { value: 'cancelled', label: t('status.order.cancelled') },
+            ]}
+          />
+        </View>
 
         {error ? (
           <View style={[styles.notice, { borderColor: theme.brand_error, backgroundColor: theme.fill_base }]}>
@@ -233,14 +235,16 @@ export default function OrdersScreen() {
             sections={sections}
             keyExtractor={(o) => o.id}
             contentContainerStyle={styles.list}
-            stickySectionHeadersEnabled={false}
+            // tiêu đề ngày ghim ở trên khi cuộn, tới ngày cũ hơn thì bị đẩy lên
+            stickySectionHeadersEnabled={grouped}
             renderSectionHeader={({ section }) =>
               grouped ? (
                 <View
                   style={[
                     styles.sectionHeader,
                     section.key !== sections[0]?.key && styles.sectionHeaderSpaced,
-                    { borderBottomColor: theme.border_color_thin },
+                    // cần nền đặc để đơn cuộn phía sau không lộ qua tiêu đề đang ghim
+                    { backgroundColor: theme.fill_body, borderBottomColor: theme.border_color_thin },
                   ]}>
                   <Txt variant="bodyStrong">{section.title}</Txt>
                   <Txt variant="caption" muted>
@@ -306,7 +310,6 @@ export default function OrdersScreen() {
                   </Txt>
                   <Txt variant="caption" muted numberOfLines={1}>
                     {dateTimeAt(o.paidAt ?? o.createdAt)}
-                    {o.payment ? ` · ${t(paymentMethodKey[o.payment.method])}` : ''}
                     {` · ${t('pos.cartCount', { count: o.lines.reduce((s, l) => s + l.qty, 0) })}`}
                   </Txt>
                   <View style={styles.badges}>
@@ -314,7 +317,17 @@ export default function OrdersScreen() {
                     {o.refundedAmount ? <RefundBadge amount={o.refundedAmount} size="sm" /> : null}
                   </View>
                 </View>
-                <Txt variant="title">{formatVnd(o.total)}</Txt>
+                {/* phương thức thanh toán nằm ngay dưới giá tiền của đơn */}
+                <View style={styles.amount}>
+                  <Txt variant="title" style={styles.total}>
+                    {formatVnd(o.total)}
+                  </Txt>
+                  {o.payment ? (
+                    <Txt variant="caption" muted numberOfLines={1}>
+                      {t(paymentMethodKey[o.payment.method])}
+                    </Txt>
+                  ) : null}
+                </View>
               </Pressable>
             )}
           />
@@ -336,17 +349,20 @@ export default function OrdersScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   pad: { flex: 1, paddingHorizontal: 20, paddingTop: 16 },
-  filter: { paddingBottom: 8 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 8, paddingBottom: 8 },
+  filterDivider: { width: 1, height: 24 },
   notice: { padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, gap: 8, marginBottom: 8 },
   loader: { padding: 20 },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
+    paddingTop: 6,
     paddingBottom: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  sectionHeaderSpaced: { marginTop: 12 },
+  // khoảng cách giữa các ngày dùng padding (không dùng margin) để vùng nền của tiêu đề ghim phủ kín
+  sectionHeaderSpaced: { paddingTop: 18 },
   list: { gap: 10, paddingVertical: 8, paddingBottom: 24, flexGrow: 1 },
   row: {
     flexDirection: 'row',
@@ -359,4 +375,6 @@ const styles = StyleSheet.create({
   callCancelled: { fontFamily: fontFamily.bold, fontSize: 13, lineHeight: 26 },
   info: { flex: 1, gap: 3 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  amount: { alignItems: 'flex-end', gap: 2 },
+  total: { fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 24 },
 });
