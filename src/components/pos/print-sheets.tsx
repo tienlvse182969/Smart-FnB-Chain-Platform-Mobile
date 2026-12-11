@@ -207,6 +207,11 @@ export function BillSheet({
       <Text style={styles.text}>
         {t.time}: {receiptTime(receipt.paidAt, locale)}
       </Text>
+      {receipt.station ? (
+        <Text style={styles.text}>
+          {t.station}: {receipt.station}
+        </Text>
+      ) : null}
       {receipt.cashier ? (
         <Text style={styles.text}>
           {t.cashier}: {receipt.cashier}

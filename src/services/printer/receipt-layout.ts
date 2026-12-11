@@ -44,6 +44,7 @@ function bill(p: EscPos, receipt: OrderReceipt, locale: ReceiptLocale) {
   p.align('left');
   for (const line of wrap(`${t.orderCode}: ${receipt.orderCode}`, WIDTH)) p.line(line);
   p.line(`${t.time}: ${receiptTime(receipt.paidAt, locale)}`);
+  if (receipt.station) for (const line of wrap(`${t.station}: ${receipt.station}`, WIDTH)) p.line(line);
   if (receipt.cashier) for (const line of wrap(`${t.cashier}: ${receipt.cashier}`, WIDTH)) p.line(line);
   p.divider();
 
