@@ -476,6 +476,8 @@ export type OrderReceipt = {
   currency: string;
   /** `logoUrl`: logo nhận diện của chuỗi (đường dẫn tương đối `/uploads/...` hoặc URL), in trên tên quán. */
   seller: { name: string; branchName: string; address: string | null; phone: string | null; logoUrl?: string | null };
+  /** Tên quầy thu ngân nhận tiền (từ giao dịch thanh toán thành công); backend cũ không trả thì không in dòng này. */
+  station?: string | null;
   cashier: string | null;
   items: {
     id: string;
