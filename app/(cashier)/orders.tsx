@@ -1,8 +1,9 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   RefreshControl,
   SectionList,
@@ -21,6 +22,7 @@ import { Btn } from '@/src/components/ui/button';
 import { Field } from '@/src/components/ui/field';
 import { Icon, IconButton } from '@/src/components/ui/icon';
 import { Segmented } from '@/src/components/ui/segmented';
+import { toast } from '@/src/components/ui/toast';
 import { Txt } from '@/src/components/ui/txt';
 import { dateTimeAt, formatVnd } from '@/src/data/format';
 import type { HistoryOrder } from '@/src/data/types';
@@ -86,6 +88,11 @@ function matchesSearch(order: HistoryOrder, raw: string): boolean {
   return order.orderCode.toLowerCase().includes(q);
 }
 
+type Range = 'today' | 'recent';
+
+/** Số lần nháy đơn được mở từ màn két tiền. */
+const FLASH_TIMES = 3;
+
 /** Lịch sử đơn của chi nhánh (CS-05): hôm nay hoặc 30 ngày gần đây — xem lại, in lại bill và hoàn tiền mặt. */
 export default function OrdersScreen() {
   const theme = useAppTheme();
@@ -93,7 +100,9 @@ export default function OrdersScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const [orders, setOrders] = useState<HistoryOrder[]>([]);
   const [approvalRequests, setApprovalRequests] = useState<RefundApprovalRequest[]>([]);
-  const [range, setRange] = useState<'today' | 'recent'>('today');
+  const [range, setRange] = useState<Range>('today');
+  /** khoảng ngày của danh sách đang có, để biết đã tải xong theo bộ lọc mới chưa */
+  const [loadedRange, setLoadedRange] = useState<Range | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +121,7 @@ export default function OrdersScreen() {
         const requests = await listCashRefundApprovals().catch(() => null);
         if (current !== requestId.current) return;
         setOrders(next);
+        setLoadedRange(range);
         if (requests) setApprovalRequests(requests);
         setError(null);
       } catch (reason) {
@@ -138,6 +148,26 @@ export default function OrdersScreen() {
     }, [load]),
   );
 
+  // Mở từ màn két tiền (?focus=<orderId>&range=…&at=…): đổi bộ lọc, cuộn tới đơn rồi cho nháy.
+  const params = useLocalSearchParams<{ focus?: string; range?: string; at?: string }>();
+  const handledFocus = useRef<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const flash = useRef(new Animated.Value(0)).current;
+  const listRef = useRef<SectionList<HistoryOrder, DaySection>>(null);
+
+  useEffect(() => {
+    if (!params.focus) return;
+    const key = `${params.focus}:${params.at ?? ''}`;
+    if (handledFocus.current === key) return;
+    handledFocus.current = key;
+    setRange(params.range === 'recent' ? 'recent' : 'today');
+    setFilter('all');
+    setQuery('');
+    setOpenId(null);
+    setFocusId(params.focus);
+  }, [params.focus, params.range, params.at]);
+
   const searching = query.trim().length > 0;
   const data = useMemo(
     () =>
@@ -162,6 +192,30 @@ export default function OrdersScreen() {
     [data, grouped, t],
   );
   const openOrder = useMemo(() => orders.find((o) => o.id === openId) ?? null, [orders, openId]);
+
+  useEffect(() => {
+    if (!focusId || loading || loadedRange !== range || filter !== 'all' || query) return;
+    setFocusId(null);
+    const sectionIndex = sections.findIndex((section) => section.data.some((o) => o.id === focusId));
+    if (sectionIndex < 0) {
+      toast.info(t('orders.focusNotFound'), 2.5, undefined, false);
+      return;
+    }
+    const itemIndex = sections[sectionIndex].data.findIndex((o) => o.id === focusId);
+    // Trong SectionList, vị trí 0 của mỗi nhóm là tiêu đề nhóm nên đơn thứ k nằm ở k + 1.
+    setTimeout(() => {
+      listRef.current?.scrollToLocation({ sectionIndex, itemIndex: itemIndex + 1, viewPosition: 0.3, animated: true });
+    }, 50);
+    setFlashId(focusId);
+    flash.setValue(0);
+    const blink = Animated.sequence([
+      Animated.timing(flash, { toValue: 1, duration: 260, useNativeDriver: true }),
+      Animated.timing(flash, { toValue: 0, duration: 260, useNativeDriver: true }),
+    ]);
+    Animated.sequence([Animated.delay(350), Animated.loop(blink, { iterations: FLASH_TIMES })]).start(({ finished }) => {
+      if (finished) setFlashId(null);
+    });
+  }, [focusId, loading, loadedRange, range, filter, query, sections, flash, t]);
   // yêu cầu hoàn tiền ngày trước đã chi trả có `refundId` → dùng để mở PDF phiếu hoàn của đơn
   const openOrderRefunds = useMemo(
     () =>
@@ -198,7 +252,7 @@ export default function OrdersScreen() {
         />
         {/* lọc theo ngày và lọc theo trạng thái cùng một hàng, ngăn cách bằng vách đứng */}
         <View style={styles.filterRow}>
-          <Segmented<'today' | 'recent'>
+          <Segmented<Range>
             value={range}
             onChange={setRange}
             options={[
@@ -232,7 +286,18 @@ export default function OrdersScreen() {
           <ActivityIndicator style={styles.loader} color={theme.brand_primary} />
         ) : (
           <SectionList
+            ref={listRef}
             sections={sections}
+            // đơn ở xa chưa được dựng nên chưa đo được: cuộn gần đúng trước rồi thử lại
+            onScrollToIndexFailed={(info) => {
+              listRef.current?.getScrollResponder()?.scrollTo({ y: info.averageItemLength * info.index, animated: false });
+              setTimeout(() => {
+                const sectionIndex = sections.findIndex((section) => section.data.some((o) => o.id === flashId));
+                if (sectionIndex < 0) return;
+                const itemIndex = sections[sectionIndex].data.findIndex((o) => o.id === flashId);
+                listRef.current?.scrollToLocation({ sectionIndex, itemIndex: itemIndex + 1, viewPosition: 0.3, animated: true });
+              }, 120);
+            }}
             keyExtractor={(o) => o.id}
             contentContainerStyle={styles.list}
             // tiêu đề ngày ghim ở trên khi cuộn, tới ngày cũ hơn thì bị đẩy lên
@@ -328,6 +393,13 @@ export default function OrdersScreen() {
                     </Txt>
                   ) : null}
                 </View>
+                {/* đơn vừa mở từ màn két tiền: viền đậm nháy vài lần để thu ngân thấy */}
+                {flashId === o.id ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[styles.flash, { borderColor: theme.brand_primary, opacity: flash }]}
+                  />
+                ) : null}
               </Pressable>
             )}
           />
@@ -372,6 +444,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 8,
   },
+  flash: { ...StyleSheet.absoluteFillObject, borderWidth: 2, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.06)' },
   callCancelled: { fontFamily: fontFamily.bold, fontSize: 13, lineHeight: 26 },
   info: { flex: 1, gap: 3 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

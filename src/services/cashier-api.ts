@@ -610,6 +610,12 @@ export async function loadTodayOrders(days = 1): Promise<HistoryOrder[]> {
   return data.map(mapHistoryOrder).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** Một đơn quầy theo id, cùng dạng với lịch sử đơn (để mở modal chi tiết đơn từ nơi khác). */
+export async function getHistoryOrder(orderId: string): Promise<HistoryOrder> {
+  const { data } = await apiClient.get<ApiHistoryOrder>(`/cashier/orders/${orderId}`);
+  return mapHistoryOrder(data);
+}
+
 export async function getOrderReceipt(orderId: string) {
   const { data } = await apiClient.get<OrderReceipt>(`/cashier/orders/${orderId}/receipt`);
   return data;
@@ -716,7 +722,7 @@ export type CashRefundReceipt = CashRefund & {
  */
 export async function createCashRefund(
   orderId: string,
-  input: { orderItemIds?: string[]; reasonCode: RefundReasonCode; note?: string },
+  input: { orderItemIds?: string[]; reasonCode: RefundReasonCode; note?: string; stationId?: string },
 ) {
   const note = input.note?.trim().slice(0, REFUND_NOTE_MAX_LENGTH);
   const { data } = await apiClient.post<CashRefundResult>(`/cashier/orders/${orderId}/refunds`, {
@@ -725,6 +731,8 @@ export async function createCashRefund(
       ? { items: input.orderItemIds.map((orderItemId) => ({ orderItemId })) }
       : {}),
     ...(note ? { note } : {}),
+    // Két của quầy này trả tiền cho khách.
+    ...(input.stationId ? { stationId: input.stationId } : {}),
   });
   return data;
 }
@@ -749,9 +757,10 @@ export async function listCashRefundApprovals() {
   return data;
 }
 
-export async function completeApprovedCashRefund(requestId: string) {
+export async function completeApprovedCashRefund(requestId: string, stationId?: string) {
   const { data } = await apiClient.post<CashRefundResult>(
     `/cashier/refund-approval-requests/${requestId}/complete`,
+    stationId ? { stationId } : {},
   );
   return data;
 }

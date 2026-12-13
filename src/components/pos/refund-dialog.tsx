@@ -15,6 +15,7 @@ import {
   type CashRefundResult,
   type RefundReasonCode,
 } from '@/src/services/cashier-api';
+import { useStation } from '@/src/stations/station-context';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { AppModal } from '../ui/app-modal';
@@ -77,6 +78,7 @@ export function RefundDialog({
   const theme = useAppTheme();
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
+  const { selectedStation } = useStation();
   const wide = width >= TWO_COLUMN_MIN_WIDTH;
   const lines = useMemo(() => refundableLines(order), [order]);
   const lineViews = useMemo(() => historyLineViews(order, cachedMenuImage), [order]);
@@ -128,7 +130,7 @@ export function RefundDialog({
         toast.success(t('refund.requested'), 2, undefined, false);
         onRequested();
       } else {
-        const result = await createCashRefund(order.id, input);
+        const result = await createCashRefund(order.id, { ...input, stationId: selectedStation?.id });
         onRefunded(result);
       }
     } catch (failure) {
