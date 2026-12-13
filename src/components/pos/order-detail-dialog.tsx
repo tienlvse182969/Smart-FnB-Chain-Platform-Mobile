@@ -77,6 +77,8 @@ export function OrderDetailDialog({
   onPagerChanged,
   approvalRequest,
   knownRefunds,
+  readOnly,
+  onShowInList,
 }: {
   order: HistoryOrder | null;
   onClose: () => void;
@@ -87,6 +89,10 @@ export function OrderDetailDialog({
   approvalRequest?: RefundApprovalRequest | null;
   /** Lượt hoàn đã biết từ nguồn khác (vd. yêu cầu duyệt hoàn tiền đã hoàn tất). */
   knownRefunds?: OrderRefundRef[];
+  /** Chỉ xem (vd. mở từ màn két tiền): không hoàn tiền, không gán số bàn. */
+  readOnly?: boolean;
+  /** Chỉ xem: nút thay cho "Hoàn tiền", mở đơn này trong lịch sử đơn. */
+  onShowInList?: () => void;
 }) {
   const { t } = useTranslation();
   const theme = useAppTheme();
@@ -287,7 +293,7 @@ export function OrderDetailDialog({
     if (!approvalRequest || completingPayout) return;
     setCompletingPayout(true);
     try {
-      const result = await completeApprovedCashRefund(approvalRequest.id);
+      const result = await completeApprovedCashRefund(approvalRequest.id, selectedStation?.id);
       setConfirmPayout(false);
       void handleRefunded(result);
     } catch (failure) {
@@ -416,14 +422,16 @@ export function OrderDetailDialog({
           </Txt>
         ) : null}
 
-        <PagerPanel
-          orderId={order.id}
-          pagerNumber={order.pagerNumber}
-          pagerNotifiedAt={order.pagerNotifiedAt}
-          editable={!!order.pagerEligible}
-          ready={order.status === 'Sẵn sàng'}
-          onChanged={() => onPagerChanged?.()}
-        />
+        {readOnly ? null : (
+          <PagerPanel
+            orderId={order.id}
+            pagerNumber={order.pagerNumber}
+            pagerNotifiedAt={order.pagerNotifiedAt}
+            editable={!!order.pagerEligible}
+            ready={order.status === 'Sẵn sàng'}
+            onChanged={() => onPagerChanged?.()}
+          />
+        )}
 
         {/* danh sách món cùng bố cục với giỏ hàng (ảnh, khung size, tuỳ chọn gạch đầu dòng, món con của combo);
             hoá đơn thật xem ở mục PDF bên dưới */}
@@ -494,7 +502,7 @@ export function OrderDetailDialog({
             {approvalRequest?.status === 'REJECTED' ? (
               <Txt variant="caption" color={theme.brand_error}>{t('refund.rejected', { note: approvalRequest.reviewNote || '—' })}</Txt>
             ) : null}
-            {approvalRequest?.status === 'APPROVED' ? (
+            {approvalRequest?.status === 'APPROVED' && !readOnly ? (
               <Btn
                 label={t('refund.confirmPayout')}
                 icon="refund"
@@ -533,7 +541,16 @@ export function OrderDetailDialog({
                   onPress={() => setRefundsReload((n) => n + 1)}
                 />
               ) : null}
-              {canRefund ? (
+              {readOnly && onShowInList ? (
+                <Btn
+                  label={t('orders.showInList')}
+                  icon="orders"
+                  variant="ghost"
+                  style={styles.actionBtn}
+                  onPress={onShowInList}
+                />
+              ) : null}
+              {canRefund && !readOnly ? (
                 <Btn
                   label={t('refund.open')}
                   icon="refund"

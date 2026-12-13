@@ -28,6 +28,18 @@ export function dateTimeAt(iso: string): string {
   return `${date} ${clockAt(iso)}`;
 }
 
+/** Như `dateTimeAt` nhưng hôm nay / hôm qua ghi bằng chữ, vd. "Hôm nay 10:32" — dùng trong danh sách cho gọn. */
+export function relativeDateTimeAt(iso: string): string {
+  const at = new Date(iso);
+  const now = new Date();
+  const day = new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+  if (day === today) return `${i18n.t('orders.dayToday')} ${clockAt(iso)}`;
+  if (day === yesterday) return `${i18n.t('orders.dayYesterday')} ${clockAt(iso)}`;
+  return dateTimeAt(iso);
+}
+
 /** Thời gian đã trôi qua từ `iso`; mặc định tính theo giờ server (xem server-clock), không theo đồng hồ máy. */
 export function durationSince(iso: string, now: number = serverNow()): string {
   const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));

@@ -23,6 +23,7 @@ import {
 import { printOrderReceipt } from '@/src/services/printer/print-service';
 import { currentReceiptLocale, type ReceiptLocale } from '@/src/services/printer/receipt-labels';
 import { assignPager, PAGER_MAX, pagerErrorMessage, parsePagerNumber } from '@/src/services/pager-api';
+import { checkCashChange } from '@/src/services/cash-drawer-api';
 import { useStation } from '@/src/stations/station-context';
 import { fontFamily } from '@/src/theme/typography';
 import { AppModal } from '@/src/components/ui/app-modal';
@@ -306,6 +307,29 @@ export function ServerCheckoutDialog({
       .map((m) => tenderedAmount * m)
       .filter((v) => v <= MAX_SUGGESTED_TENDER);
   }, [tenderedAmount]);
+
+  // Két có đủ tiền thối không: đợi thu ngân ngừng gõ rồi mới hỏi BE. Chỉ cảnh báo, không chặn thu tiền.
+  const stationId = selectedStation?.id ?? null;
+  const [changeCheck, setChangeCheck] = useState<{ stationId: string; amount: number; short: boolean } | null>(null);
+  useEffect(() => {
+    if (tab !== 'cash' || !stationId || change <= 0 || paidOrder) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      checkCashChange(stationId, change)
+        .then((result) => {
+          if (alive) setChangeCheck({ stationId, amount: change, short: result.enough === false });
+        })
+        // Lỗi mạng hay quầy chưa có két: bỏ qua, không cản thu tiền.
+        .catch(() => undefined);
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [tab, stationId, change, paidOrder]);
+  const changeShort =
+    tab === 'cash' && changeCheck?.short === true && changeCheck.amount === change && changeCheck.stationId === stationId;
+
   if (!order) return null;
 
   /** Chưa in xong lần đầu: hiện ô số bàn và các nút in. */
@@ -628,6 +652,24 @@ export function ServerCheckoutDialog({
                 <Txt muted>{t('checkout.change')}</Txt>
                 <Txt variant="bodyStrong">{formatVnd(change)}</Txt>
               </View>
+              {changeShort ? (
+                <View style={styles.changeWarn}>
+                  <Txt variant="bodyStrong" color="#C0392B">
+                    {t('checkout.changeShort', { amount: formatVnd(change) })}
+                  </Txt>
+                  <Txt variant="caption" muted>
+                    {t('checkout.changeShortHint')}
+                  </Txt>
+                  <Btn
+                    label={t('checkout.useQrInstead')}
+                    icon="qr"
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => changeTab('qr')}
+                    style={styles.changeWarnAction}
+                  />
+                </View>
+              ) : null}
               {tenderedAmount < total ? <Txt color="#C0392B">{t('checkout.notEnough')}</Txt> : null}
               <Btn
                 label={t('checkout.confirmCashReceived')}
@@ -729,6 +771,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF',
   },
   suggestionPressed: { backgroundColor: '#EEE' },
+  changeWarn: { gap: 4, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#C0392B', backgroundColor: '#FDF2F1' },
+  changeWarnAction: { alignSelf: 'flex-start', marginTop: 4 },
   qrArea: { alignItems: 'center', gap: 10 },
   qrFrame: { padding: 12, borderRadius: 8, backgroundColor: '#FFF' },
   scroll: { maxHeight: 620 },

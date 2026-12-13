@@ -12,19 +12,22 @@ export function NumberBox({
   label,
   value,
   valueStyle,
+  compact,
 }: {
   label: string;
   value: string | number;
   /** vd. chữ "Đã huỷ" đỏ, nhỏ hơn thay cho số */
   valueStyle?: StyleProp<TextStyle>;
+  /** bản nhỏ cao bằng icon tròn 36px, vd. dòng thu đơn ở màn két tiền */
+  compact?: boolean;
 }) {
   const theme = useAppTheme();
   return (
-    <View style={[styles.box, { borderColor: theme.border_color_base }]}>
-      <Txt variant="tiny" muted style={styles.label}>
+    <View style={[styles.box, compact && styles.boxCompact, { borderColor: theme.border_color_base }]}>
+      <Txt variant="tiny" muted style={[styles.label, compact && styles.labelCompact]}>
         {label}
       </Txt>
-      <Txt style={[styles.value, valueStyle]} numberOfLines={1}>
+      <Txt style={[styles.value, compact && styles.valueCompact, valueStyle]} numberOfLines={1}>
         {value}
       </Txt>
     </View>
@@ -43,4 +46,7 @@ const styles = StyleSheet.create({
   },
   label: { textTransform: 'uppercase', lineHeight: 14 },
   value: { fontFamily: fontFamily.black, fontSize: 22, lineHeight: 26 },
+  boxCompact: { minWidth: 40, height: 36, borderRadius: 6, paddingHorizontal: 5 },
+  labelCompact: { fontSize: 8, lineHeight: 10 },
+  valueCompact: { fontSize: 14, lineHeight: 17 },
 });

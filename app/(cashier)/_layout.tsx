@@ -43,6 +43,7 @@ export default function CashierLayout() {
   const dests: NavDest[] = [
     { href: '/(cashier)/pos', match: '/pos', label: t('nav.cashier.pos'), icon: 'pos' },
     { href: '/(cashier)/orders', match: '/orders', label: t('nav.cashier.orders'), icon: 'orders' },
+    { href: '/(cashier)/cash-drawer', match: '/cash-drawer', label: t('nav.cashier.cashDrawer'), icon: 'vault' },
   ];
   // tên tài khoản (họ tên nhân viên) dưới avatar; chỉ khi không biết tên mới hiện email
   const staffName = state.currentUser?.name || displayName || user.email;
