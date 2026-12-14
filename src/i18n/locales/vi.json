@@ -6,7 +6,8 @@
     "choose": "Chọn",
     "add": "Thêm",
     "gotIt": "Đã hiểu",
-    "retry": "Thử lại"
+    "retry": "Thử lại",
+    "dontShowAgain": "Không hiện lại"
   },
   "pager": {
     "title": "Số bàn",
@@ -684,6 +685,39 @@
     "yesterday": "hôm qua",
     "openingKept": "Để lại từ lần chốt trước: {{amount}}",
     "openingInitial": "Tiền ban đầu: {{amount}}",
-    "openingShort": "Tiền ban đầu"
+    "openingShort": "Tiền ban đầu",
+    "countDetail": {
+      "title": "Lần chốt két",
+      "countedAt": "Chốt lúc",
+      "countedBy": "Người chốt",
+      "counted": "Đếm được",
+      "expected": "Dự kiến",
+      "attempts": "Các lần đếm",
+      "handoverStatus": "Tiền nộp về",
+      "handoverReceived": "Quản lý đã nhận {{amount}}",
+      "notClosedHint": "Lần chốt chưa hoàn tất: chưa chọn số tiền để lại trong két.",
+      "explanation": "Giải trình",
+      "resolutionTitle": "Xử lý chênh lệch",
+      "resolution": "Cách xử lý",
+      "resolvedBy": "Người xử lý",
+      "resolvedAt": "Xử lý lúc",
+      "resolutionNote": "Ghi chú xử lý",
+      "compensateHint": "Bạn cần nộp lại {{amount}} phần thiếu cho quản lý.",
+      "othersHidden": "Kết quả xử lý chỉ hiện với người đã chốt lần này."
+    },
+    "resolution": {
+      "BACKFILL": "Duyệt ghi bù",
+      "STAFF_COMPENSATION": "Thu ngân bù tiền",
+      "ACCEPT_LOSS": "Chấp nhận hao hụt",
+      "REJECT": "Không chấp nhận giải trình"
+    },
+    "resolutionChip": {
+      "BACKFILL": "Đã ghi bù",
+      "STAFF_COMPENSATION": "Thu ngân bù",
+      "ACCEPT_LOSS": "Đã chấp nhận lệch",
+      "REJECT": "Không chấp nhận"
+    },
+    "refresh": "Làm mới",
+    "blindHintTitle": "Số tiền trong két đang ẩn"
   }
 }

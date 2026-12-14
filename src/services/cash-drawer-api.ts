@@ -4,6 +4,7 @@ import type {
   CashMovement,
   CashReason,
   CountAttempt,
+  CountResolution,
   DrawerCount,
   DrawerTotals,
   VarianceStatus,
@@ -42,13 +43,19 @@ type ApiCount = {
   variance: Money;
   attempts: { attempt: number; amount: number; at: string }[];
   countedByName: string | null;
+  countedBySelf?: boolean;
   keptAmount: Money | null;
   handoverAmount: Money | null;
   closedAt: string | null;
   handoverReceivedAt: string | null;
+  handoverReceivedAmount?: Money | null;
   varianceStatus: VarianceStatus;
   explanation: string | null;
+  resolution?: CountResolution | null;
   resolutionNote: string | null;
+  resolvedByName?: string | null;
+  resolvedAt?: string | null;
+  resolvedByBrandManager?: boolean;
 };
 
 type ApiTotals = { cashSales: Money; cashRefunds: Money; cashIn: Money; cashOut: Money; expected: Money };
@@ -96,6 +103,8 @@ export const toDrawerCount = (c: ApiCount): DrawerCount => ({
   id: c.id,
   countedAt: c.countedAt,
   countedBy: c.countedByName,
+  // backend cũ chưa gửi cờ này: coi là của mình để không ẩn mất thông tin như trước
+  countedBySelf: c.countedBySelf ?? true,
   expected: money(c.expectedAmount),
   counted: money(c.countedAmount),
   variance: money(c.variance),
@@ -106,9 +115,15 @@ export const toDrawerCount = (c: ApiCount): DrawerCount => ({
   handover: moneyOrNull(c.handoverAmount),
   closed: c.closedAt !== null,
   handoverReceived: c.handoverReceivedAt !== null,
+  handoverReceivedAmount: moneyOrNull(c.handoverReceivedAmount ?? null),
+  handoverReceivedAt: c.handoverReceivedAt,
   varianceStatus: c.varianceStatus,
   explanation: c.explanation,
+  resolution: c.resolution ?? null,
   resolutionNote: c.resolutionNote,
+  resolvedBy: c.resolvedByName ?? null,
+  resolvedAt: c.resolvedAt ?? null,
+  resolvedByBrandManager: c.resolvedByBrandManager === true,
 });
 
 const toTotals = (t: ApiTotals | null): DrawerTotals | null =>
