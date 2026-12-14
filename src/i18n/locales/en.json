@@ -6,7 +6,8 @@
     "choose": "Choose",
     "add": "Add",
     "gotIt": "Got it",
-    "retry": "Retry"
+    "retry": "Retry",
+    "dontShowAgain": "Don't show again"
   },
   "pager": {
     "title": "Table",
@@ -684,6 +685,39 @@
     "yesterday": "yesterday",
     "openingKept": "Kept from last close: {{amount}}",
     "openingInitial": "Starting cash: {{amount}}",
-    "openingShort": "Starting cash"
+    "openingShort": "Starting cash",
+    "countDetail": {
+      "title": "Drawer count",
+      "countedAt": "Counted at",
+      "countedBy": "Counted by",
+      "counted": "Counted",
+      "expected": "Expected",
+      "attempts": "Attempts",
+      "handoverStatus": "Handover",
+      "handoverReceived": "Manager received {{amount}}",
+      "notClosedHint": "This count is not finished: the amount to keep in the drawer was not chosen.",
+      "explanation": "Explanation",
+      "resolutionTitle": "Variance handling",
+      "resolution": "Decision",
+      "resolvedBy": "Handled by",
+      "resolvedAt": "Handled at",
+      "resolutionNote": "Note",
+      "compensateHint": "You need to pay back {{amount}} to the manager.",
+      "othersHidden": "Only the person who made this count can see how it was handled."
+    },
+    "resolution": {
+      "BACKFILL": "Backfill approved",
+      "STAFF_COMPENSATION": "Cashier pays back",
+      "ACCEPT_LOSS": "Loss accepted",
+      "REJECT": "Explanation rejected"
+    },
+    "resolutionChip": {
+      "BACKFILL": "Backfilled",
+      "STAFF_COMPENSATION": "Cashier pays back",
+      "ACCEPT_LOSS": "Loss accepted",
+      "REJECT": "Rejected"
+    },
+    "refresh": "Refresh",
+    "blindHintTitle": "Drawer balance is hidden"
   }
 }

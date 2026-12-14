@@ -52,10 +52,15 @@ export type VarianceStatus =
   | 'EXPLAINED'
   | 'RESOLVED';
 
+/** Cách Store Manager / Brand Manager xử lý chênh lệch của một lần chốt. */
+export type CountResolution = 'BACKFILL' | 'STAFF_COMPENSATION' | 'ACCEPT_LOSS' | 'REJECT';
+
 export type DrawerCount = {
   id: string;
   countedAt: string;
   countedBy: string | null;
+  /** lần chốt do chính thu ngân đang đăng nhập chốt; lần của người khác không có giải trình / kết quả xử lý */
+  countedBySelf: boolean;
   expected: number;
   counted: number;
   variance: number;
@@ -67,8 +72,16 @@ export type DrawerCount = {
   /** quản lý đã xác nhận nhận tiền nộp về */
   handoverReceived: boolean;
   varianceStatus: VarianceStatus;
+  /** số quản lý xác nhận đã nhận (null khi chưa nhận) */
+  handoverReceivedAmount: number | null;
+  handoverReceivedAt: string | null;
   explanation?: string | null;
+  resolution: CountResolution | null;
   resolutionNote?: string | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  /** Brand Manager xử lý (lần chốt do Store Manager tự đứng quầy) */
+  resolvedByBrandManager: boolean;
 };
 
 /** Chính sách do Brand Manager / Store Manager đặt (xem Notion: Phân quyền). */

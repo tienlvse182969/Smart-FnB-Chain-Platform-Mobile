@@ -7,11 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CashTag, DANGER, MovementRow, Panel, signedVnd } from '@/src/components/cash-drawer/bits';
 import { CloseDrawerDialog } from '@/src/components/cash-drawer/close-drawer-dialog';
+import { CountDetailDialog, CountStatusTag } from '@/src/components/cash-drawer/count-detail-dialog';
 import { ExplainDialog } from '@/src/components/cash-drawer/explain-dialog';
 import { MovementDetailDialog } from '@/src/components/cash-drawer/movement-detail-dialog';
 import { MovementDialog, type MovementDraft } from '@/src/components/cash-drawer/movement-dialog';
 import { OrderDetailDialog } from '@/src/components/pos/order-detail-dialog';
 import { EmptyState } from '@/src/components/empty-state';
+import { HintButton } from '@/src/components/hint-button';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { Btn } from '@/src/components/ui/button';
 import { Icon } from '@/src/components/ui/icon';
@@ -21,7 +23,7 @@ import { Txt } from '@/src/components/ui/txt';
 import type { CashDrawerPolicy, CashMovement, DrawerCount } from '@/src/data/cash-drawer';
 import type { HistoryOrder } from '@/src/data/types';
 import { getHistoryOrder } from '@/src/services/cashier-api';
-import { clockAt, dateTimeAt, formatVnd } from '@/src/data/format';
+import { clockAt, dateTimeAt, formatVnd, relativeDateTimeAt } from '@/src/data/format';
 import {
   createCashMovement,
   explainCashDrawerCount,
@@ -57,20 +59,37 @@ export default function CashDrawerScreen() {
   const [movementKind, setMovementKind] = useState<MovementDraft['kind'] | null>(null);
   const [closing, setClosing] = useState(false);
   const [explaining, setExplaining] = useState<DrawerCount | null>(null);
+  const [openCount, setOpenCount] = useState<DrawerCount | null>(null);
   const [openOrder, setOpenOrder] = useState<HistoryOrder | null>(null);
   const [openMovement, setOpenMovement] = useState<CashMovement | null>(null);
   const [openingOrderId, setOpeningOrderId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
+  /** Tải lại két; trả về false khi lỗi (màn vẫn giữ số liệu cũ nếu đã tải được trước đó). */
   const reload = useCallback(async () => {
-    if (!stationId) return;
+    if (!stationId) return false;
     try {
       setLoad(await getCashDrawer(stationId));
       setLoadError(null);
+      return true;
     } catch (failure) {
       setLoadError(failure instanceof Error ? failure.message : t('cashDrawer.loadFailed'));
+      return false;
     }
   }, [stationId, t]);
+
+  // Nút Làm mới trên đầu màn: xem ngay khoản quản lý vừa nạp / rút / duyệt trên web
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    const ok = await reload();
+    setRefreshing(false);
+    if (!ok) toast.fail(t('cashDrawer.loadFailed'));
+  };
+  const refreshButton = (
+    <Btn label={t('cashDrawer.refresh')} icon="refresh" variant="ghost" loading={refreshing} onPress={() => void refresh()} />
+  );
 
   // Tải lại mỗi khi quay về màn hình: thu ngân vừa thu tiền hoặc hoàn tiền ở màn khác.
   useFocusEffect(
@@ -109,7 +128,7 @@ export default function CashDrawerScreen() {
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'right', 'bottom']}>
         <View style={styles.pad}>
-          <ScreenHeader title={t('cashDrawer.title')} subtitle={load.stationName} />
+          <ScreenHeader title={t('cashDrawer.title')} subtitle={load.stationName} right={refreshButton} />
           <EmptyState icon="vault" title={t('cashDrawer.notInitTitle')} hint={t('cashDrawer.notInitHint')} />
         </View>
       </SafeAreaView>
@@ -160,9 +179,21 @@ export default function CashDrawerScreen() {
     <Panel style={styles.summary}>
       <View style={[styles.hero, { backgroundColor: theme.brand_primary }]}>
         <View style={styles.heroTop}>
-          <Txt variant="h2" color={onBrand} style={[styles.panelTitle, styles.heroTitle]}>
-            {blind ? t('cashDrawer.blindTitle') : t('cashDrawer.expected')}
-          </Txt>
+          <View style={styles.heroTitleRow}>
+            <Txt variant="h2" color={onBrand} style={[styles.panelTitle, styles.heroTitle]}>
+              {blind ? t('cashDrawer.blindTitle') : t('cashDrawer.expected')}
+            </Txt>
+            {/* số tiền đang ẩn: lời giải thích nằm sau icon i, tự mở lần đầu, có "Không hiện lại" */}
+            {blind ? (
+              <HintButton
+                id="cash-drawer-blind"
+                title={t('cashDrawer.blindHintTitle')}
+                message={t('cashDrawer.blindHint')}
+                color={onBrand}
+                autoOpen
+              />
+            ) : null}
+          </View>
           <View style={[styles.sinceChip, { borderColor: onBrand }]}>
             <Icon name={everClosed ? 'timer' : 'vault'} size={11} color={onBrand} />
             <Txt variant="tiny" color={onBrand}>
@@ -185,9 +216,11 @@ export default function CashDrawerScreen() {
             {formatVnd(drawer.expected ?? 0)}
           </Txt>
         )}
-        <Txt variant="caption" color={onBrand} style={styles.dim}>
-          {blind ? t('cashDrawer.blindHint') : t(everClosed ? 'cashDrawer.openingKept' : 'cashDrawer.openingInitial', { amount: formatVnd(drawer.openingAmount) })}
-        </Txt>
+        {blind ? null : (
+          <Txt variant="caption" color={onBrand} style={styles.dim}>
+            {t(everClosed ? 'cashDrawer.openingKept' : 'cashDrawer.openingInitial', { amount: formatVnd(drawer.openingAmount) })}
+          </Txt>
+        )}
       </View>
 
       <View style={styles.stats}>
@@ -264,6 +297,7 @@ export default function CashDrawerScreen() {
               policy={policy}
               first={index === 0}
               onExplain={() => setExplaining(count)}
+              onOpen={() => setOpenCount(count)}
             />
           )),
         )
@@ -343,6 +377,7 @@ export default function CashDrawerScreen() {
           subtitle={stationName}
           right={
             <>
+              {refreshButton}
               <Btn label={t('cashDrawer.cashIn')} icon="cashIn" variant="ghost" onPress={() => setMovementKind('CASH_IN')} />
               <Btn label={t('cashDrawer.cashOut')} icon="cashOut" variant="ghost" onPress={() => setMovementKind('CASH_OUT')} />
               <Btn label={t('cashDrawer.close')} icon="lock" onPress={() => setClosing(true)} />
@@ -386,6 +421,7 @@ export default function CashDrawerScreen() {
         onChanged={() => void reload()}
       />
       <MovementDetailDialog movement={openMovement} onClose={() => setOpenMovement(null)} />
+      <CountDetailDialog count={openCount} onClose={() => setOpenCount(null)} />
       <OrderDetailDialog
         order={openOrder}
         readOnly
@@ -449,31 +485,42 @@ function CountRow({
   policy,
   first,
   onExplain,
+  onOpen,
 }: {
   count: DrawerCount;
   policy: CashDrawerPolicy;
   first: boolean;
   onExplain: () => void;
+  onOpen: () => void;
 }) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const variance = count.variance;
   const over = Math.abs(variance) > policy.autoAcceptVariance;
 
-  // Chỉ hiện việc quan trọng nhất của lần chốt này để dòng gọn.
+  // Chỉ hiện việc quan trọng nhất của lần chốt này để dòng gọn; bấm dòng để xem chi tiết và kết quả xử lý.
   let status = null;
-  if (!count.closed) status = <CashTag label={t('cashDrawer.notClosed')} icon="timer" />;
-  else if (count.varianceStatus === 'NEEDS_EXPLANATION')
+  if (count.closed && count.varianceStatus === 'NEEDS_EXPLANATION')
     status = <Btn label={t('cashDrawer.explain')} icon="edit" size="sm" variant="ghost" onPress={onExplain} />;
-  else if ((count.handover ?? 0) > 0 && !count.handoverReceived)
-    status = <CashTag label={t('cashDrawer.handoverPending')} icon="timer" />;
-  else if (count.varianceStatus === 'EXPLAINED' || count.varianceStatus === 'RESOLVED')
-    status = <CashTag label={t(`cashDrawer.status.${count.varianceStatus}`)} variant="muted" />;
+  else if (
+    !count.closed ||
+    count.varianceStatus === 'EXPLAINED' ||
+    count.varianceStatus === 'RESOLVED' ||
+    ((count.handover ?? 0) > 0 && !count.handoverReceived)
+  )
+    status = <CountStatusTag count={count} />;
 
   return (
-    <View style={[styles.countRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border_color_thin }]}>
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.countRow,
+        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border_color_thin },
+        pressed && styles.pressed,
+      ]}>
       <View style={styles.flex}>
-        <Txt variant="bodyStrong">{dateTimeAt(count.countedAt)}</Txt>
+        <Txt variant="bodyStrong">{relativeDateTimeAt(count.countedAt)}</Txt>
         <Txt variant="caption" muted numberOfLines={1}>
           {t('cashDrawer.historyRow', { counted: formatVnd(count.counted) })}
           {count.attempts.length > 1 ? ` · ${t('cashDrawer.recounted')}` : ''}
@@ -492,7 +539,7 @@ function CountRow({
         )}
         {status}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -516,7 +563,8 @@ const styles = StyleSheet.create({
   // tiêu đề trên, chip thời gian (chốt lần cuối / khởi tạo két) ngay dưới
   heroTop: { alignItems: 'flex-start', gap: 6 },
   // chiếm hết bề ngang: co theo bề rộng chữ thì Android đo thiếu với chữ đậm, cắt mất chữ cuối
-  heroTitle: { alignSelf: 'stretch' },
+  heroTitle: { flex: 1 },
+  heroTitleRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 12 },
   dim: { opacity: 0.7 },
   sinceChip: {
     flexDirection: 'row',
@@ -537,6 +585,7 @@ const styles = StyleSheet.create({
   resume: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, borderWidth: 1 },
   lowFloat: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, borderWidth: 1 },
   countRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  pressed: { opacity: 0.6 },
   countSide: { alignItems: 'flex-end', gap: 4 },
   varianceText: { fontFamily: fontFamily.bold },
   listHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
