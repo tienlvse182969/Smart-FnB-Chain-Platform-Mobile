@@ -579,9 +579,11 @@ const styles = StyleSheet.create({
   body: { gap: 12 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   statusMeta: { gap: 1 },
-  // tối đa 3 nút (hoá đơn / phiếu hoàn / hoàn tiền) chia đều một hàng; màn hẹp thì xuống dòng
+  // tối đa 3 nút (hoá đơn / phiếu hoàn / hoàn tiền hoặc xem trong danh sách) trên một hàng. Mỗi nút rộng ít nhất bằng
+  // icon + nhãn rồi giãn chia phần thừa; không đủ chỗ thì xuống dòng. Chia đều (`flex: 1`) làm nhãn dài tràn ra hai
+  // bên nút và che mất icon.
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  actionBtn: { flex: 1, minWidth: 180 },
+  actionBtn: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', minWidth: 180 },
   note: { textAlign: 'center' },
   printingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   // nhãn đã hoàn + lý do dưới món đã hoàn, thụt vào thẳng với tên món (bỏ qua cột ảnh)

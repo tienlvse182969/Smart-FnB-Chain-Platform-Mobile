@@ -7,6 +7,7 @@
     "add": "Thêm",
     "gotIt": "Đã hiểu",
     "retry": "Thử lại",
+    "loading": "Đang tải…",
     "dontShowAgain": "Không hiện lại"
   },
   "pager": {
@@ -39,6 +40,7 @@
   "account": {
     "screenTitle": "Tài khoản",
     "branch": "Chi nhánh {{name}}",
+    "branchLabel": "Chi nhánh",
     "settingsSection": "Cài đặt thiết bị",
     "logout": "Đăng xuất",
     "privacyPolicy": "Chính sách quyền riêng tư",
@@ -646,7 +648,7 @@
     "doneNoHandover": "Không có tiền nộp về.",
     "nextPeriod": "Kỳ mới: {{amount}} trong két.",
     "print": "In phiếu chốt két",
-    "printSoon": "Phiếu chốt két sẽ in được khi có API",
+    "printed": "Đã in phiếu chốt két",
     "loadFailed": "Không tải được két tiền",
     "retry": "Thử lại",
     "saveFailed": "Không lưu được, vui lòng thử lại",

@@ -10,14 +10,28 @@ import { dateTimeAt, formatVnd } from '@/src/data/format';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { CashTag, DANGER, signedVnd } from './bits';
+import { useDrawerSlipPrint } from './use-drawer-slip-print';
 
 /**
  * Chi tiết một lần chốt két cho thu ngân: số đếm, để lại / nộp về, giải trình và kết quả xử lý chênh lệch.
- * Chỉ xem. Kết quả xử lý chỉ có với lần do chính thu ngân chốt (backend không gửi cho người khác).
+ * Chỉ xem, kèm nút in lại phiếu chốt két. Kết quả xử lý chỉ có với lần do chính thu ngân chốt (backend không gửi cho người khác).
  */
-export function CountDetailDialog({ count, onClose }: { count: DrawerCount | null; onClose: () => void }) {
+export function CountDetailDialog({
+  count,
+  stationName,
+  receiptOrderId,
+  onClose,
+}: {
+  count: DrawerCount | null;
+  /** quầy của két, in trên phiếu chốt két */
+  stationName: string;
+  /** một đơn của quầy để lấy đầu phiếu quán giống bill */
+  receiptOrderId?: string | null;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const theme = useAppTheme();
+  const slipPrint = useDrawerSlipPrint();
   // giữ nội dung lúc modal đang chạy hiệu ứng đóng
   const [shown, setShown] = useState<DrawerCount | null>(count);
   useEffect(() => {
@@ -29,6 +43,7 @@ export function CountDetailDialog({ count, onClose }: { count: DrawerCount | nul
   const owesCash = !!c && c.countedBySelf && c.resolution === 'STAFF_COMPENSATION' && c.variance < 0;
 
   return (
+    <>
     <AppModal
       visible={!!count}
       title={t('cashDrawer.countDetail.title')}
@@ -46,7 +61,19 @@ export function CountDetailDialog({ count, onClose }: { count: DrawerCount | nul
         ) : null
       }
       onClose={onClose}
-      actions={[{ text: t('common.close'), primary: true, onPress: onClose }]}>
+      actions={[
+        // in lại phiếu chốt két: BE không lưu số tờ từng mệnh giá nên phiếu bỏ bảng mệnh giá; đã xử lý thì kèm kết quả
+        {
+          text: t('cashDrawer.print'),
+          icon: 'print' as const,
+          loading: slipPrint.printing,
+          disabled: slipPrint.printing || !c,
+          onPress: () => {
+            if (c) void slipPrint.print({ count: c, stationName, denominations: null, receiptOrderId });
+          },
+        },
+        { text: t('common.close'), primary: true, onPress: onClose },
+      ]}>
       {c ? (
         <View style={styles.body}>
           <View style={styles.hero}>
@@ -126,6 +153,8 @@ export function CountDetailDialog({ count, onClose }: { count: DrawerCount | nul
         </View>
       ) : null}
     </AppModal>
+    {slipPrint.errorDialog}
+    </>
   );
 }
 
