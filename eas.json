@@ -30,7 +30,7 @@
     },
     "production": {
       "extends": "base",
-      "environment": "preview",
+      "environment": "production",
       "autoIncrement": true,
       "android": { "buildType": "app-bundle" }
     }
