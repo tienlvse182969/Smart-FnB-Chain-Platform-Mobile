@@ -1,9 +1,11 @@
 import { Image } from 'react-native';
 
+import { CashDrawerSheet } from '@/src/components/pos/cash-drawer-sheet';
 import { BillSheet, TestSheet } from '@/src/components/pos/print-sheets';
 import { renderToPrintImages } from '@/src/components/pos/receipt-print-host';
 import { absoluteLogoUrl } from '@/src/services/branding-api';
 import type { OrderReceipt } from '@/src/services/cashier-api';
+import type { CashDrawerSlip } from './cash-drawer-slip';
 import type { ReceiptLocale } from './receipt-labels';
 
 /** Chờ tải logo tối đa chừng này rồi vẫn in (logo chưa về thì phiếu chỉ thiếu logo). */
@@ -40,4 +42,10 @@ export async function renderReceiptImages(receipt: OrderReceipt, locale?: Receip
 
 export function renderTestImages() {
   return renderToPrintImages([<TestSheet key="test" />]);
+}
+
+/** Phiếu chốt két (dựng hoàn toàn trên app) thành ảnh PNG để in; cùng đầu phiếu và logo như bill. */
+export async function renderCashDrawerImages(slip: CashDrawerSlip, locale?: ReceiptLocale) {
+  const logoRatio = await prefetchLogo(slip.seller.logoUrl);
+  return renderToPrintImages([<CashDrawerSheet key="drawer" slip={slip} logoRatio={logoRatio} locale={locale} />]);
 }

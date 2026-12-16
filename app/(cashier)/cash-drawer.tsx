@@ -305,12 +305,13 @@ export default function CashDrawerScreen() {
     </Panel>
   );
 
-  // Bấm dòng thu đơn: tải đơn rồi mở modal chi tiết (chỉ xem).
+  // Bấm dòng thu đơn / hoàn tiền: tải đơn rồi mở modal chi tiết (chỉ xem), có cả các lượt hoàn và phiếu hoàn của đơn.
   const showOrder = async (movement: CashMovement) => {
     if (!movement.orderId || openingOrderId) return;
     setOpeningOrderId(movement.orderId);
     try {
-      setOpenOrder(await getHistoryOrder(movement.orderId));
+      // tải đơn có thể mất 1–2 giây khi mạng chậm → toast "Đang tải…" để thu ngân biết đã bấm
+      setOpenOrder(await toast.whileLoading(getHistoryOrder(movement.orderId), t('common.loading')));
     } catch (failure) {
       toast.fail(failure instanceof Error ? failure.message : t('cashDrawer.orderLoadFailed'));
     } finally {
@@ -356,7 +357,7 @@ export default function CashDrawerScreen() {
               showDate
               last={index === movements.length - 1}
               onPress={
-                m.kind === 'SALE' && m.orderId
+                (m.kind === 'SALE' || m.kind === 'REFUND') && m.orderId
                   ? () => void showOrder(m)
                   : m.kind === 'CASH_IN' || m.kind === 'CASH_OUT'
                     ? () => setOpenMovement(m)
@@ -417,11 +418,18 @@ export default function CashDrawerScreen() {
         defaultKeep={drawer.defaultKeep}
         recountPending={drawer.recountPending}
         resumeCount={drawer.openCount}
+        periodStartedAt={drawer.periodStartedAt}
+        receiptOrderId={drawer.movements.find((m) => m.orderId)?.orderId}
         onClose={() => setClosing(false)}
         onChanged={() => void reload()}
       />
       <MovementDetailDialog movement={openMovement} onClose={() => setOpenMovement(null)} />
-      <CountDetailDialog count={openCount} onClose={() => setOpenCount(null)} />
+      <CountDetailDialog
+        count={openCount}
+        stationName={stationName}
+        receiptOrderId={drawer.movements.find((m) => m.orderId)?.orderId}
+        onClose={() => setOpenCount(null)}
+      />
       <OrderDetailDialog
         order={openOrder}
         readOnly

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
@@ -6,7 +6,6 @@ import { AppModal } from '@/src/components/ui/app-modal';
 import { Field } from '@/src/components/ui/field';
 import { Icon, IconButton } from '@/src/components/ui/icon';
 import { Pill } from '@/src/components/ui/pill';
-import { toast } from '@/src/components/ui/toast';
 import { Txt } from '@/src/components/ui/txt';
 import { DENOMINATIONS, type CashDrawerPolicy, type DrawerCount } from '@/src/data/cash-drawer';
 import { formatVnd } from '@/src/data/format';
@@ -14,6 +13,7 @@ import { closeCashDrawerCount, countCashDrawer } from '@/src/services/cash-drawe
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { AmountLine, DANGER, signedVnd } from './bits';
+import { useDrawerSlipPrint } from './use-drawer-slip-print';
 
 type Step = 'count' | 'recount' | 'result' | 'keep' | 'done';
 
@@ -35,6 +35,8 @@ export function CloseDrawerDialog({
   defaultKeep,
   recountPending,
   resumeCount,
+  periodStartedAt,
+  receiptOrderId,
   onClose,
   onChanged,
 }: {
@@ -45,11 +47,17 @@ export function CloseDrawerDialog({
   defaultKeep: number;
   recountPending: boolean;
   resumeCount: DrawerCount | null;
+  /** đầu kỳ đang chốt, in trên phiếu */
+  periodStartedAt?: string | null;
+  /** một đơn trong kỳ để lấy đầu phiếu quán (tên, logo, địa chỉ, SĐT) giống bill */
+  receiptOrderId?: string | null;
   onClose: () => void;
   onChanged: () => void;
 }) {
   const theme = useAppTheme();
   const { t } = useTranslation();
+  const slipPrint = useDrawerSlipPrint();
+  const { printing, clearError: clearPrintError } = slipPrint;
   const [step, setStep] = useState<Step>('count');
   const [counts, setCounts] = useState<Record<number, number>>(emptyCounts);
   const [secondAttempt, setSecondAttempt] = useState(false);
@@ -58,9 +66,16 @@ export function CloseDrawerDialog({
   const [explanation, setExplanation] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** số tờ từng mệnh giá của lần đếm được chấp nhận (BE không trả lại nên chỉ có khi vừa đếm trong hộp thoại này) */
+  const [countedNotes, setCountedNotes] = useState<Record<number, number> | null>(null);
+  // chốt xong màn két tải lại sang kỳ mới → giữ thông tin kỳ vừa chốt từ lúc mở hộp thoại để in
+  const period = useRef<{ startedAt?: string | null; orderId?: string | null }>({});
 
   useEffect(() => {
     if (!visible) return;
+    period.current = { startedAt: periodStartedAt, orderId: receiptOrderId };
+    setCountedNotes(null);
+    clearPrintError();
     setCounts(emptyCounts());
     setExplanation('');
     setError(null);
@@ -101,6 +116,7 @@ export function CloseDrawerDialog({
         return setStep('recount');
       }
       setResult(outcome.count);
+      setCountedNotes(counts);
       setKept(Math.min(defaultKeep, outcome.count.counted));
       setStep('result');
     } catch (failure) {
@@ -126,6 +142,18 @@ export function CloseDrawerDialog({
     }
   };
 
+  /** In phiếu chốt két dựng trên app, cùng bố cục bill; lỗi máy in hiện hộp thoại lỗi in có nút thử lại. */
+  const printSlip = () => {
+    if (!result) return;
+    void slipPrint.print({
+      count: result,
+      stationName,
+      denominations: countedNotes,
+      periodStartedAt: period.current.startedAt,
+      receiptOrderId: period.current.orderId,
+    });
+  };
+
   const stepIndex = step === 'count' || step === 'recount' ? 0 : step === 'result' ? 1 : 2;
   const stepLabels = [t('cashDrawer.stepCount'), t('cashDrawer.stepResult'), t('cashDrawer.stepKeep')];
 
@@ -145,17 +173,24 @@ export function CloseDrawerDialog({
                 { text: t('cashDrawer.finish'), icon: 'lock' as const, primary: true, loading: busy, disabled: busy, onPress: () => void finish() },
               ]
             : [
-                { text: t('cashDrawer.print'), icon: 'print' as const, onPress: () => toast.info(t('cashDrawer.printSoon')) },
+                {
+                  text: t('cashDrawer.print'),
+                  icon: 'print' as const,
+                  loading: printing,
+                  disabled: printing,
+                  onPress: printSlip,
+                },
                 { text: t('common.close'), primary: true, onPress: onClose },
               ];
 
   return (
+    <>
     <AppModal
       visible={visible}
       title={done ? t('cashDrawer.doneTitle') : t('cashDrawer.closeTitle', { station: stationName })}
       icon={done ? 'done' : 'lock'}
       // đang đếm dở mà chạm ra ngoài thì không đóng, tránh mất số đã nhập
-      onClose={(step === 'count' && total > 0) || busy ? () => undefined : onClose}
+      onClose={(step === 'count' && total > 0) || busy || printing ? () => undefined : onClose}
       maxWidth={560}
       actions={actions}>
       {!done ? (
@@ -320,6 +355,8 @@ export function CloseDrawerDialog({
         </View>
       ) : null}
     </AppModal>
+    {slipPrint.errorDialog}
+    </>
   );
 }
 

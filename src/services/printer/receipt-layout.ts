@@ -5,6 +5,7 @@ import {
   type OrderReceipt,
   type ReceiptFooter,
 } from '@/src/services/cashier-api';
+import { slipCode, slipDenominationRows, slipHandling, type CashDrawerSlip } from './cash-drawer-slip';
 import { EscPos, wrap } from './escpos';
 import { branchLabel, methodLabel, money, receiptTime, wifiQrPayload } from './format';
 import { currentReceiptLocale, localizeLineView, receiptLabels, type ReceiptLabels, type ReceiptLocale } from './receipt-labels';
@@ -201,6 +202,72 @@ export function buildRefundPayload(
   p.feed(1).align('center').line(t.signature).feed(3).line('.'.repeat(24)).divider();
   for (const line of wrap(t.refundNotice, WIDTH)) p.line(line);
   for (const line of wrap(t.refundCashNotice, WIDTH)) p.line(line);
+  p.feed(1).line(POWERED_BY).feed(3).cut();
+  return p.toBinaryString();
+}
+
+/** Chênh lệch có dấu: "+50.000 ₫" / "-20.000 ₫"; bằng 0 thì "Khớp". */
+export function signedMoney(value: number, match: string) {
+  if (value === 0) return match;
+  return `${value > 0 ? '+' : ''}${money(value, VND)}`;
+}
+
+/**
+ * Phiếu chốt két bằng chữ ASCII không dấu — bản dự phòng khi máy in ở chế độ chữ hoặc không dựng được ảnh. Cùng đầu
+ * phiếu, khổ giấy và đường kẻ với bill / phiếu hoàn chữ ở trên; thứ tự giống `CashDrawerSheet` (bản ảnh).
+ */
+export function buildCashDrawerPayload(slip: CashDrawerSlip, requestedLocale?: ReceiptLocale) {
+  const locale = requestedLocale ?? currentReceiptLocale();
+  const t = receiptLabels(locale);
+  const d = t.drawer;
+  const { count } = slip;
+  const p = new EscPos(WIDTH).init();
+  sellerHeader(p, slip.seller, locale);
+
+  p.divider().bold(true).line(d.title).bold(false);
+  p.align('left');
+  p.line(`${d.code}: ${slipCode(count)}`);
+  for (const line of wrap(`${t.station}: ${slip.stationName}`, WIDTH)) p.line(line);
+  if (count.countedBy) for (const line of wrap(`${d.countedBy}: ${count.countedBy}`, WIDTH)) p.line(line);
+  if (slip.periodStartedAt) p.line(`${d.periodFrom}: ${receiptTime(slip.periodStartedAt, locale)}`);
+  p.line(`${d.countedAt}: ${receiptTime(count.countedAt, locale)}`);
+  p.divider();
+
+  const rows = slipDenominationRows(slip.denominations);
+  if (rows.length) {
+    p.bold(true).row(`${d.denomination} x ${d.quantity}`, d.amount).bold(false).divider();
+    for (const row of rows) p.row(`${money(row.value, '')} x ${row.quantity}`, money(row.value * row.quantity, ''));
+    p.divider();
+  }
+  p.bold(true).size(1, 2).row(d.countTotal, money(count.counted, VND)).size(1).bold(false);
+  p.row(d.expected, money(count.expected, VND));
+  p.row(d.variance, signedMoney(count.variance, d.match));
+  if (count.attempts.length > 1) {
+    for (const attempt of count.attempts) p.row(`${d.attempt} ${attempt.attempt}`, money(attempt.amount, VND));
+  }
+  if (count.closed) {
+    p.divider();
+    p.row(d.kept, money(count.kept ?? 0, VND));
+    p.bold(true).row(d.handover, money(count.handover ?? 0, VND)).bold(false);
+  }
+
+  p.divider().bold(true).line(d.handling).bold(false);
+  for (const line of wrap(slipHandling(count, locale), WIDTH)) p.line(line);
+  if (count.explanation) for (const line of wrap(`${d.explanation}: ${count.explanation}`, WIDTH)) p.line(line);
+  if (count.varianceStatus === 'RESOLVED' && count.resolvedBy) {
+    for (const line of wrap(`${d.resolvedBy}: ${count.resolvedBy}`, WIDTH)) p.line(line);
+  }
+  if (count.varianceStatus === 'RESOLVED' && count.resolutionNote) {
+    for (const line of wrap(`${d.resolutionNote}: ${count.resolutionNote}`, WIDTH)) p.line(line);
+  }
+  p.divider();
+
+  // khổ 58mm chữ không đủ rộng cho hai ô ký cạnh nhau như bản ảnh → xếp chồng
+  p.align('center');
+  for (const sign of [d.cashierSign, d.managerSign]) p.feed(1).line(sign).feed(3).line('.'.repeat(24));
+  p.divider();
+  p.line(`${d.printedAt}: ${receiptTime(slip.printedAt, locale)}`);
+  for (const line of wrap(d.notice, WIDTH)) p.line(line);
   p.feed(1).line(POWERED_BY).feed(3).cut();
   return p.toBinaryString();
 }

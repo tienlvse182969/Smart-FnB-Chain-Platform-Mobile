@@ -9,6 +9,18 @@ const BackdropSnapshotContext = createContext<GlassCapture>(async () => null);
 /** Quá thời gian này mà chưa chụp xong thì mở dialog luôn, không có blur. */
 const CAPTURE_TIMEOUT_MS = 500;
 
+/**
+ * Chụp lỗi thì đợi chừng này rồi chụp lại (còn trong `CAPTURE_TIMEOUT_MS`).
+ *
+ * Vì sao lỗi: trên Android, view-shot gọi `view.draw()` ở một luồng nền chứ không phải luồng UI. Nếu đúng lúc
+ * đó luồng UI cũng vẽ lại cây view (vd. layout lại sau khi chạm, dữ liệu mới về), hai luồng tranh nhau danh
+ * sách con của cùng một ViewGroup → `IndexOutOfBoundsException` trong `ViewGroup.getAndVerifyPreorderedView`
+ * → "Failed to capture view snapshot". Lỗi chỉ xảy ra khi trùng thời điểm, nên chụp lại sau vài khung hình là được.
+ */
+const RETRY_DELAY_MS = 32;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** Chỉ ở dev: báo khi dialog phải mở không có blur, để biết vì sao. */
 function warnFallback(reason: string) {
   if (__DEV__) console.warn(`[glass] Dialog mở không có blur — ${reason}`);
@@ -38,19 +50,30 @@ export function BackdropSnapshotRoot({ children }: { children: ReactNode }) {
     const view = ref.current;
     if (!view) return null;
     const startedAt = Date.now();
+    let attempts = 0;
     const work = (async () => {
       const rect = await measureWindowRect(view);
-      // Chụp ở ~1 px/dp (thấp hơn độ phân giải thật vài lần): nhanh hơn nhiều, blur xong không thấy khác.
-      const uri = await captureRef(ref, {
-        format: 'jpg',
-        quality: 0.8,
-        result: 'data-uri',
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
-      });
-      return { uri, ...rect } satisfies GlassBackdrop;
+      for (;;) {
+        attempts += 1;
+        try {
+          // Chụp ở ~1 px/dp (thấp hơn độ phân giải thật vài lần): nhanh hơn nhiều, blur xong không thấy khác.
+          const uri = await captureRef(ref, {
+            format: 'jpg',
+            quality: 0.8,
+            result: 'data-uri',
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+          });
+          if (__DEV__ && attempts > 1) console.log(`[glass] chụp lại thành công ở lần ${attempts}`);
+          return { uri, ...rect } satisfies GlassBackdrop;
+        } catch (e) {
+          // Hết giờ thì thôi: dialog đã mở không blur rồi, chụp tiếp cũng vô ích.
+          if (Date.now() - startedAt + RETRY_DELAY_MS >= CAPTURE_TIMEOUT_MS) throw e;
+          await wait(RETRY_DELAY_MS);
+        }
+      }
     })().catch((e: unknown) => {
-      warnFallback(`chụp lỗi: ${String(e)}`);
+      warnFallback(`chụp lỗi sau ${attempts} lần: ${String(e)}`);
       return null;
     });
     // Chụp chậm/treo thì vẫn mở dialog (không blur) thay vì kẹt.

@@ -43,7 +43,8 @@ export function MovementDialog({
   onSubmit: (draft: MovementDraft) => void;
 }) {
   const { t } = useTranslation();
-  const [kind, setKind] = useState(initialKind);
+  // nạp hay chi đã chọn bằng nút ngoài màn két (Nạp tiền / Chi tiền) nên trong modal không cho đổi
+  const kind = initialKind;
   const [amount, setAmount] = useState(0);
   const [reason, setReason] = useState<CashReason>(REASONS[initialKind][0]);
   const [note, setNote] = useState('');
@@ -51,17 +52,11 @@ export function MovementDialog({
 
   useEffect(() => {
     if (!visible) return;
-    setKind(initialKind);
     setAmount(0);
     setReason(REASONS[initialKind][0]);
     setNote('');
     setError(null);
   }, [visible, initialKind]);
-
-  const changeKind = (next: MovementDraft['kind']) => {
-    setKind(next);
-    setReason(REASONS[next][0]);
-  };
 
   const overLimit = kind === 'CASH_OUT' && amount > spendLimit;
 
@@ -90,14 +85,6 @@ export function MovementDialog({
         },
       ]}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-        <Segmented<MovementDraft['kind']>
-          value={kind}
-          onChange={changeKind}
-          options={[
-            { value: 'CASH_OUT', label: t('cashDrawer.cashOut') },
-            { value: 'CASH_IN', label: t('cashDrawer.cashIn') },
-          ]}
-        />
         <Field
           label={t('cashDrawer.amount')}
           value={amount ? amount.toLocaleString('vi-VN') : ''}

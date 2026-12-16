@@ -7,6 +7,7 @@
     "add": "Add",
     "gotIt": "Got it",
     "retry": "Retry",
+    "loading": "Loading…",
     "dontShowAgain": "Don't show again"
   },
   "pager": {
@@ -39,6 +40,7 @@
   "account": {
     "screenTitle": "Account",
     "branch": "Branch {{name}}",
+    "branchLabel": "Branch",
     "settingsSection": "Device settings",
     "logout": "Sign out",
     "privacyPolicy": "Privacy policy",
@@ -646,7 +648,7 @@
     "doneNoHandover": "Nothing to hand over.",
     "nextPeriod": "New period: {{amount}} in the drawer.",
     "print": "Print closing slip",
-    "printSoon": "The closing slip can be printed once the API is ready",
+    "printed": "Closing slip printed",
     "loadFailed": "Could not load the cash drawer",
     "retry": "Try again",
     "saveFailed": "Could not save, please try again",

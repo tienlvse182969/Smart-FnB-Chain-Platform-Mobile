@@ -2,9 +2,11 @@ import { Badge } from '@ant-design/react-native';
 import type { Href } from 'expo-router';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBranchName } from '@/src/auth/use-branch-name';
 import { useBrand } from '@/src/branding/branding-context';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
@@ -74,7 +76,11 @@ export function NavRail({
   size?: 'md' | 'lg';
 }) {
   const theme = useAppTheme();
+  const { t } = useTranslation();
   const brand = useBrand();
+  const branchName = useBranchName();
+  // dòng dưới logo: chi nhánh đang làm; chưa tải được thì tên chuỗi (nếu chuỗi có nhận diện riêng)
+  const subtitle = branchName || (brand.custom ? brand.displayName : null);
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const avatarRef = useRef<View>(null);
@@ -117,10 +123,18 @@ export function NavRail({
         <>
           <View style={[styles.brand, compact && styles.brandCompact]}>
             <BrandLogo compact={compact} />
-            {brand.custom && brand.displayName && !compact ? (
-              <Txt variant="tiny" muted numberOfLines={2} style={styles.brandName}>
-                {brand.displayName}
-              </Txt>
+            {subtitle && !compact ? (
+              <View style={styles.brandText}>
+                {/* "Chi nhánh" một dòng riêng, tên chi nhánh dưới được tới 3 dòng → tên dài không bị cắt */}
+                {branchName ? (
+                  <Txt variant="tiny" muted numberOfLines={1} style={styles.brandName}>
+                    {t('account.branchLabel')}
+                  </Txt>
+                ) : null}
+                <Txt variant="tiny" muted={!branchName} numberOfLines={3} style={styles.brandName}>
+                  {subtitle}
+                </Txt>
+              </View>
             ) : null}
           </View>
 
@@ -220,7 +234,8 @@ const styles = StyleSheet.create({
   brandLogo: { width: 84, height: 119 },
   brandLogoCustom: { width: 84, height: 64 },
   brandIconCompact: { width: 32, height: 32 },
-  brandName: { textAlign: 'center', marginTop: 4 },
+  brandText: { marginTop: 4, alignSelf: 'stretch' },
+  brandName: { textAlign: 'center' },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 12 },
   destList: { gap: 6, flex: 1 },
   destListBottom: { flexDirection: 'row', gap: 0, alignItems: 'center', justifyContent: 'space-evenly' },

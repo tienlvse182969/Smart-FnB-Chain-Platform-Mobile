@@ -10,11 +10,13 @@ import {
   type OrderReceipt,
 } from '@/src/services/cashier-api';
 import type { PosStation } from '@/src/services/stations-api';
-import { renderReceiptImages, renderTestImages } from './print-images';
+import type { CashDrawerSlip } from './cash-drawer-slip';
+import { renderCashDrawerImages, renderReceiptImages, renderTestImages } from './print-images';
 import { loadPrinterConfig, PrinterNotConfiguredError, type PrinterConfig } from './printer-core';
 import { buildRasterPayload } from './raster';
 import type { ReceiptLocale } from './receipt-labels';
 import {
+  buildCashDrawerPayload,
   buildReceiptPayload,
   buildRefundPayload,
   buildTestPayload,
@@ -213,6 +215,25 @@ export async function printRefundSlip(job: RefundSlipPrintJob, station: PosStati
     ).catch((reason) => console.warn('Không báo được kết quả in phiếu hoàn về máy chủ:', reason));
   }
   if (failure !== undefined) throw failure;
+}
+
+/**
+ * In phiếu chốt két dựng hoàn toàn trên app (backend không có PDF cho phiếu này). Chế độ ảnh dựng `CashDrawerSheet`
+ * cùng bố cục bill; không dựng được ảnh hoặc máy in ở chế độ chữ thì in bản chữ không dấu. Lỗi in được ném lại để UI
+ * báo và cho thử lại.
+ */
+export async function printCashDrawerSlip(slip: CashDrawerSlip, station: PosStation | null, locale?: ReceiptLocale) {
+  const printer = await resolvePrinter(station);
+  let payload: Payload | null = null;
+  if (printer.printMode === 'image') {
+    try {
+      payload = { data: buildRasterPayload(await renderCashDrawerImages(slip, locale)), chunkDelayMs: IMAGE_CHUNK_DELAY_MS };
+    } catch (failure) {
+      console.warn('Không dựng được ảnh phiếu chốt két, chuyển sang in chữ không dấu:', failure);
+    }
+  }
+  payload ??= { data: buildCashDrawerPayload(slip, locale), chunkDelayMs: 0 };
+  await sendToPrinter(printer, payload.data, payload.chunkDelayMs);
 }
 
 /** Phiếu in thử theo đúng chế độ đang chọn; ở chế độ ảnh, lỗi dựng ảnh được báo lên để biết mà sửa. */
