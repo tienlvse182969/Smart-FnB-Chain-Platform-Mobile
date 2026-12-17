@@ -671,14 +671,6 @@ export function ServerCheckoutDialog({
                 </View>
               ) : null}
               {tenderedAmount < total ? <Txt color="#C0392B">{t('checkout.notEnough')}</Txt> : null}
-              <Btn
-                label={t('checkout.confirmCashReceived')}
-                icon="cash"
-                block
-                loading={busy === 'cash'}
-                disabled={tenderedAmount < total || submitting}
-                onPress={() => void confirmCash()}
-              />
             </>
           ) : qrPayment?.qrCode ? (
             <View style={styles.qrArea}>
@@ -699,23 +691,37 @@ export function ServerCheckoutDialog({
                 onPress={() => void checkPayos(true)}
               />
             </View>
-          ) : (
+          ) : null}
+          {/* "Quay lại sửa đơn" bên trái, nút chính (thu tiền mặt / tạo mã QR) bên phải, cùng một hàng */}
+          <View style={styles.actions}>
             <Btn
-              label={t('checkout.startQr')}
-              icon="qr"
-              block
-              loading={busy === 'qr'}
+              label={t('checkout.backToEdit')}
+              variant="ghost"
+              loading={busy === 'cancel'}
               disabled={submitting}
-              onPress={() => void showQr()}
+              onPress={() => void dismiss()}
+              style={styles.actionBtn}
             />
-          )}
-          <Btn
-            label={t('checkout.backToEdit')}
-            variant="plain"
-            loading={busy === 'cancel'}
-            disabled={submitting}
-            onPress={() => void dismiss()}
-          />
+            {tab === 'cash' ? (
+              <Btn
+                label={t('checkout.confirmCashReceived')}
+                icon="cash"
+                loading={busy === 'cash'}
+                disabled={tenderedAmount < total || submitting}
+                onPress={() => void confirmCash()}
+                style={styles.actionBtn}
+              />
+            ) : !qrPayment?.qrCode ? (
+              <Btn
+                label={t('checkout.startQr')}
+                icon="qr"
+                loading={busy === 'qr'}
+                disabled={submitting}
+                onPress={() => void showQr()}
+                style={styles.actionBtn}
+              />
+            ) : null}
+          </View>
         </View>
       )}
     </AppModal>
@@ -774,6 +780,8 @@ const styles = StyleSheet.create({
   changeWarn: { gap: 4, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#C0392B', backgroundColor: '#FDF2F1' },
   changeWarnAction: { alignSelf: 'flex-start', marginTop: 4 },
   qrArea: { alignItems: 'center', gap: 10 },
+  actions: { flexDirection: 'row', gap: 10 },
+  actionBtn: { flex: 1 },
   qrFrame: { padding: 12, borderRadius: 8, backgroundColor: '#FFF' },
   scroll: { maxHeight: 620 },
   success: { alignItems: 'center', gap: 10, paddingVertical: 12 },

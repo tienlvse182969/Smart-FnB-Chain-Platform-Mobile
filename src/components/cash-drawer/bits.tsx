@@ -81,13 +81,13 @@ export function AmountLine({
   );
 }
 
-/** Tên hiển thị của một giao dịch: "Thu đơn #042", "Chi ra · Mua đá"… */
+/** Tên hiển thị của một giao dịch: "Thu đơn #42", "Chi ra · Mua đá"… */
 export function useMovementTitle() {
   const { t } = useTranslation();
   return (m: CashMovement) => {
     if (m.kind === 'SALE' || m.kind === 'REFUND') {
       // Mã đơn (orderCode); thiếu mã thì mới dùng số thứ tự đơn.
-      const number = m.orderCode ?? String(m.callNumber ?? 0).padStart(3, '0');
+      const number = m.orderCode ?? String(m.callNumber ?? 0);
       return t(`cashDrawer.kind.${m.kind}`, { number });
     }
     const base = t(`cashDrawer.kind.${m.kind}`);
@@ -127,7 +127,7 @@ export function MovementRow({
       {/* thu đơn: ô số đơn như lịch sử đơn; các dòng khác: icon tròn, cùng bề ngang để tên giao dịch thẳng hàng */}
       <View style={styles.rowLead}>
         {movement.kind === 'SALE' && movement.callNumber != null ? (
-          <NumberBox label={t('baristaQueue.orderLabel')} value={String(movement.callNumber).padStart(3, '0')} compact />
+          <NumberBox label={t('baristaQueue.orderLabel')} value={String(movement.callNumber)} compact />
         ) : (
           <View style={[styles.rowIcon, { backgroundColor: incoming ? theme.brand_primary : theme.fill_grey }]}>
             <Icon name={icon} size={16} color={incoming ? theme.brand_on_primary : theme.color_text_base} />

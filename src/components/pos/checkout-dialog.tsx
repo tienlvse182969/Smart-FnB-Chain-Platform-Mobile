@@ -110,7 +110,7 @@ export function CheckoutDialog({
               <Txt variant="caption" muted>
                 {t('checkout.callNumber')}
               </Txt>
-              <Txt style={styles.callNumber}>{String(order.callNumber ?? 0).padStart(3, '0')}</Txt>
+              <Txt style={styles.callNumber}>{String(order.callNumber ?? 0)}</Txt>
             </View>
             {order.printStatus === 'In thất bại' ? (
               <View style={[styles.printAlert, { borderColor: '#C0392B', backgroundColor: '#FBDBD8' }]}>

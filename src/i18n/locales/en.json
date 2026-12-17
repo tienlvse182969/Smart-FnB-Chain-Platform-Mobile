@@ -274,7 +274,8 @@
       }
     },
     "showInList": "View in order list",
-    "focusNotFound": "This order is not in the order history"
+    "focusNotFound": "This order is not in the order history",
+    "tableBadge": "Table {{number}}"
   },
   "receipt": {
     "tableNumber": "Table number",

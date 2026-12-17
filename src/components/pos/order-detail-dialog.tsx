@@ -381,7 +381,7 @@ export function OrderDetailDialog({
           label={t('baristaQueue.orderLabel')}
           value={
             order.callNumber !== undefined
-              ? String(order.callNumber).padStart(3, '0')
+              ? String(order.callNumber)
               : order.status === 'Đã huỷ'
                 ? t('status.order.cancelled')
                 : '—'
