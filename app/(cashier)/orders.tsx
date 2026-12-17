@@ -93,6 +93,9 @@ type Range = 'today' | 'recent';
 /** Số lần nháy đơn được mở từ màn két tiền. */
 const FLASH_TIMES = 3;
 
+/** Danh sách dài thì chỉ dựng từng đợt bấy nhiêu đơn; cuộn gần cuối mới dựng thêm đợt kế. */
+const PAGE_SIZE = 25;
+
 /** Lịch sử đơn của chi nhánh (CS-05): hôm nay hoặc 30 ngày gần đây — xem lại, in lại bill và hoàn tiền mặt. */
 export default function OrdersScreen() {
   const theme = useAppTheme();
@@ -110,15 +113,30 @@ export default function OrdersScreen() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const requestId = useRef(0);
+  /** người dùng vừa bấm đổi "Hôm nay" ↔ "30 ngày gần đây" → lần tải kế tiếp hiện toast đang tải */
+  const rangeSwitched = useRef(false);
+
+  const changeRange = useCallback((next: Range) => {
+    setRange((prev) => {
+      if (prev !== next) rangeSwitched.current = true;
+      return next;
+    });
+  }, []);
 
   const load = useCallback(
     async (mode: 'initial' | 'pull' | 'silent') => {
       const current = ++requestId.current;
       if (mode === 'initial') setLoading(true);
       if (mode === 'pull') setRefreshing(true);
+      const showToast = mode === 'initial' && rangeSwitched.current;
+      if (mode === 'initial') rangeSwitched.current = false;
       try {
-        const next = await loadTodayOrders(range === 'today' ? 1 : 30);
-        const requests = await listCashRefundApprovals().catch(() => null);
+        const task = (async () => {
+          const next = await loadTodayOrders(range === 'today' ? 1 : 30);
+          const requests = await listCashRefundApprovals().catch(() => null);
+          return { next, requests };
+        })();
+        const { next, requests } = showToast ? await toast.whileLoading(task, t('common.loading')) : await task;
         if (current !== requestId.current) return;
         setOrders(next);
         setLoadedRange(range);
@@ -180,21 +198,46 @@ export default function OrdersScreen() {
       }),
     [orders, filter, query],
   );
+  // Đổi bộ lọc / từ khoá thì quay về đợt đầu.
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [range, filter, query]);
+  const visibleData = useMemo(() => data.slice(0, visibleCount), [data, visibleCount]);
+  const hasMore = visibleCount < data.length;
+  const loadMore = useCallback(() => {
+    if (hasMore) setVisibleCount((count) => count + PAGE_SIZE);
+  }, [hasMore]);
+  /** tổng số đơn mỗi ngày (cả phần chưa dựng) để tiêu đề ngày không đếm thiếu */
+  const dayTotals = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const o of data) {
+      const key = dayKey(new Date(o.createdAt));
+      totals.set(key, (totals.get(key) ?? 0) + 1);
+    }
+    return totals;
+  }, [data]);
   // "Hôm nay" chỉ có một ngày nên không cần tiêu đề nhóm; "30 ngày gần đây" nhóm theo từng ngày
   const grouped = range === 'recent';
   const sections = useMemo<DaySection[]>(
     () =>
       grouped
-        ? groupByDay(data, { today: t('orders.dayToday'), yesterday: t('orders.dayYesterday') })
-        : data.length > 0
-          ? [{ key: 'today', title: '', data }]
+        ? groupByDay(visibleData, { today: t('orders.dayToday'), yesterday: t('orders.dayYesterday') })
+        : visibleData.length > 0
+          ? [{ key: 'today', title: '', data: visibleData }]
           : [],
-    [data, grouped, t],
+    [visibleData, grouped, t],
   );
   const openOrder = useMemo(() => orders.find((o) => o.id === openId) ?? null, [orders, openId]);
 
   useEffect(() => {
     if (!focusId || loading || loadedRange !== range || filter !== 'all' || query) return;
+    // đơn cần tìm nằm ngoài các đợt đã dựng → dựng thêm tới đợt chứa nó rồi chạy lại
+    const dataIndex = data.findIndex((o) => o.id === focusId);
+    if (dataIndex >= visibleCount) {
+      setVisibleCount(Math.ceil((dataIndex + 1) / PAGE_SIZE) * PAGE_SIZE);
+      return;
+    }
     setFocusId(null);
     const sectionIndex = sections.findIndex((section) => section.data.some((o) => o.id === focusId));
     if (sectionIndex < 0) {
@@ -215,7 +258,7 @@ export default function OrdersScreen() {
     Animated.sequence([Animated.delay(350), Animated.loop(blink, { iterations: FLASH_TIMES })]).start(({ finished }) => {
       if (finished) setFlashId(null);
     });
-  }, [focusId, loading, loadedRange, range, filter, query, sections, flash, t]);
+  }, [focusId, loading, loadedRange, range, filter, query, sections, data, visibleCount, flash, t]);
   // yêu cầu hoàn tiền ngày trước đã chi trả có `refundId` → dùng để mở PDF phiếu hoàn của đơn
   const openOrderRefunds = useMemo(
     () =>
@@ -254,7 +297,7 @@ export default function OrdersScreen() {
         <View style={styles.filterRow}>
           <Segmented<Range>
             value={range}
-            onChange={setRange}
+            onChange={changeRange}
             options={[
               { value: 'today', label: t('refund.todayRange') },
               { value: 'recent', label: t('refund.recentRange') },
@@ -300,6 +343,12 @@ export default function OrdersScreen() {
             }}
             keyExtractor={(o) => o.id}
             contentContainerStyle={styles.list}
+            // cuộn tới gần cuối (còn nửa màn hình) thì dựng thêm đợt kế
+            onEndReached={loadMore}
+            onEndReachedThreshold={0.5}
+            ListFooterComponent={
+              hasMore ? <ActivityIndicator style={styles.moreLoader} color={theme.brand_primary} /> : null
+            }
             // tiêu đề ngày ghim ở trên khi cuộn, tới ngày cũ hơn thì bị đẩy lên
             stickySectionHeadersEnabled={grouped}
             renderSectionHeader={({ section }) =>
@@ -313,7 +362,7 @@ export default function OrdersScreen() {
                   ]}>
                   <Txt variant="bodyStrong">{section.title}</Txt>
                   <Txt variant="caption" muted>
-                    {t('orders.subtitle', { count: section.data.length })}
+                    {t('orders.subtitle', { count: dayTotals.get(section.key) ?? section.data.length })}
                   </Txt>
                 </View>
               ) : null
@@ -425,6 +474,7 @@ const styles = StyleSheet.create({
   filterDivider: { width: 1, height: 24 },
   notice: { padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, gap: 8, marginBottom: 8 },
   loader: { padding: 20 },
+  moreLoader: { paddingVertical: 16 },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',

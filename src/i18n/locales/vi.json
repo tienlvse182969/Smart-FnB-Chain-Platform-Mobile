@@ -525,7 +525,7 @@
     "notePlaceholder": "Ví dụ: hết đào, khách gọi nhầm size",
     "noteTooShort": "Nhập ít nhất {{min}} ký tự khi chọn lý do Khác.",
     "amountLabel": "Tiền mặt trả khách",
-    "confirm": "Đã trả {{amount}} cho khách",
+    "confirm": "Xác nhận đã hoàn tiền",
     "irreversibleNote": "Chỉ bấm xác nhận sau khi đã đưa tiền mặt cho khách. Thao tác không hoàn tác được và sẽ trừ vào doanh thu.",
     "success": "Đã hoàn {{amount}} tiền mặt",
     "failed": "Không hoàn tiền được",
