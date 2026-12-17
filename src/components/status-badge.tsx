@@ -92,6 +92,13 @@ export function RefundBadge({ amount, size = 'md' }: { amount: number; size?: 's
   return <Badge visual={REFUND_VISUAL} size={size} params={{ amount: formatVnd(amount) }} />;
 }
 
+const TABLE_VISUAL: Visual = { labelKey: 'orders.tableBadge', icon: 'pager', variant: 'outline' };
+
+/** Nhãn "Bàn 12" — số bàn (số thẻ rung) khách nhận, đặt cạnh trạng thái đơn. */
+export function TableBadge({ number, size = 'md' }: { number: number; size?: 'sm' | 'md' }) {
+  return <Badge visual={TABLE_VISUAL} size={size} params={{ number: String(number) }} />;
+}
+
 const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',

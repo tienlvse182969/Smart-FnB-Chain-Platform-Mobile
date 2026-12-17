@@ -274,7 +274,8 @@
       }
     },
     "showInList": "Xem trong danh sách đơn",
-    "focusNotFound": "Không tìm thấy đơn trong lịch sử đơn"
+    "focusNotFound": "Không tìm thấy đơn trong lịch sử đơn",
+    "tableBadge": "Bàn {{number}}"
   },
   "receipt": {
     "tableNumber": "Số bàn",

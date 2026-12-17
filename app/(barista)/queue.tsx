@@ -182,7 +182,7 @@ export default function BaristaQueueScreen() {
               {hasTable ? t('baristaQueue.tableLabel') : t('baristaQueue.orderLabel')}
             </Txt>
             <Txt style={styles.readyNumber}>
-              {hasTable ? String(o.pagerNumber) : String(o.callNumber ?? 0).padStart(3, '0')}
+              {hasTable ? String(o.pagerNumber) : String(o.callNumber ?? 0)}
             </Txt>
           </View>
           <View style={styles.readyMeta}>

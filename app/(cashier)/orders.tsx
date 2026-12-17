@@ -17,7 +17,7 @@ import { EmptyState } from '@/src/components/empty-state';
 import { NumberBox } from '@/src/components/number-box';
 import { OrderDetailDialog } from '@/src/components/pos/order-detail-dialog';
 import { ScreenHeader } from '@/src/components/screen-header';
-import { OrderStatusBadge, RefundBadge } from '@/src/components/status-badge';
+import { OrderStatusBadge, RefundBadge, TableBadge } from '@/src/components/status-badge';
 import { Btn } from '@/src/components/ui/button';
 import { Field } from '@/src/components/ui/field';
 import { Icon, IconButton } from '@/src/components/ui/icon';
@@ -402,7 +402,7 @@ export default function OrdersScreen() {
                   label={t('baristaQueue.orderLabel')}
                   value={
                     o.callNumber !== undefined
-                      ? String(o.callNumber).padStart(3, '0')
+                      ? String(o.callNumber)
                       : o.status === 'Đã huỷ'
                         ? t('status.order.cancelled')
                         : '—'
@@ -414,10 +414,6 @@ export default function OrdersScreen() {
                       : undefined
                   }
                 />
-                {/* số bàn (nếu có) cũng đóng khung cạnh ô số đơn, cùng kiểu với hàng đợi pha chế */}
-                {o.pagerNumber !== undefined ? (
-                  <NumberBox label={t('baristaQueue.tableLabel')} value={o.pagerNumber} />
-                ) : null}
                 <View style={styles.info}>
                   <Txt variant="bodyStrong" numberOfLines={1}>
                     {t('orders.orderCode', { code: o.orderCode })}
@@ -428,10 +424,11 @@ export default function OrdersScreen() {
                   </Txt>
                   <View style={styles.badges}>
                     <OrderStatusBadge status={o.status} size="sm" />
-                    {o.refundedAmount ? <RefundBadge amount={o.refundedAmount} size="sm" /> : null}
+                    {/* số bàn (nếu có) là badge ngay cạnh trạng thái đơn */}
+                    {o.pagerNumber !== undefined ? <TableBadge number={o.pagerNumber} size="sm" /> : null}
                   </View>
                 </View>
-                {/* phương thức thanh toán nằm ngay dưới giá tiền của đơn */}
+                {/* phương thức thanh toán nằm ngay dưới giá tiền của đơn, rồi tới badge "Đã hoàn …" (nếu có) */}
                 <View style={styles.amount}>
                   <Txt variant="title" style={styles.total}>
                     {formatVnd(o.total)}
@@ -440,6 +437,12 @@ export default function OrdersScreen() {
                     <Txt variant="caption" muted numberOfLines={1}>
                       {t(paymentMethodKey[o.payment.method])}
                     </Txt>
+                  ) : null}
+                  {o.refundedAmount ? (
+                    // badge tự canh trái (alignSelf) nên bọc lại để nằm sát mép phải như giá tiền
+                    <View style={styles.refundBadge}>
+                      <RefundBadge amount={o.refundedAmount} size="sm" />
+                    </View>
                   ) : null}
                 </View>
                 {/* đơn vừa mở từ màn két tiền: viền đậm nháy vài lần để thu ngân thấy */}
@@ -499,5 +502,6 @@ const styles = StyleSheet.create({
   info: { flex: 1, gap: 3 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   amount: { alignItems: 'flex-end', gap: 2 },
+  refundBadge: { marginTop: 2 },
   total: { fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 24 },
 });

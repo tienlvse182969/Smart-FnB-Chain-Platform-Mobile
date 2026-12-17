@@ -179,7 +179,7 @@ export function BatchCard({
               {/* Số bàn để biết mang ly ra bàn nào; đơn chưa gán bàn mới hiện số đơn. Cùng ô số với cột Sẵn sàng nhận. */}
               <NumberBox
                 label={e.tableNumber != null ? t('baristaQueue.tableLabel') : t('baristaQueue.orderLabel')}
-                value={e.tableNumber != null ? String(e.tableNumber) : String(e.callNumber).padStart(3, '0')}
+                value={e.tableNumber != null ? String(e.tableNumber) : String(e.callNumber)}
               />
               <View style={styles.cupInfo}>
                 {/* Mỗi tuỳ chọn/topping một dòng gạch đầu dòng, kèm tên nhóm ("Đường: …") như trong giỏ hàng. */}

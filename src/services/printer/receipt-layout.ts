@@ -170,7 +170,7 @@ export function buildRefundPayload(
   p.align('left');
   for (const line of wrap(`${t.orderCode}: ${refund.order.orderCode}`, WIDTH)) p.line(line);
   p.line(`${t.refundCode}: ${refund.id.slice(0, 8).toUpperCase()}`);
-  if (refund.order.callNumber !== null) p.line(`${t.callNumber}: ${String(refund.order.callNumber).padStart(3, '0')}`);
+  if (refund.order.callNumber !== null) p.line(`${t.callNumber}: ${refund.order.callNumber}`);
   p.line(`${t.time}: ${receiptTime(refund.completedAt ?? refund.requestedAt, locale)}`);
   if (receipt?.paidAt) p.line(`${t.paidAt}: ${receiptTime(receipt.paidAt, locale)}`);
   if (header.cashier) for (const line of wrap(`${t.refundedBy}: ${header.cashier}`, WIDTH)) p.line(line);
