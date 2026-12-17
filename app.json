@@ -69,7 +69,17 @@
       ],
       "expo-secure-store",
       "expo-dev-client",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "-keep class com.sunmi.peripheral.printer.** { *; }\n-keep interface com.sunmi.peripheral.printer.** { *; }\n-keep class kjd.reactnative.bluetooth.** { *; }\n-keep class expo.modules.posprinter.** { *; }"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
