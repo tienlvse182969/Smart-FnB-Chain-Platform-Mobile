@@ -70,6 +70,7 @@
       "expo-secure-store",
       "expo-dev-client",
       "expo-asset",
+      "./plugins/with-code-scanner-orientation",
       [
         "expo-build-properties",
         {
