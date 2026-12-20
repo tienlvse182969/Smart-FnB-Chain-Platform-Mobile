@@ -26,6 +26,7 @@ import { assignPager, PAGER_MAX, pagerErrorMessage, parsePagerNumber } from '@/s
 import { checkCashChange } from '@/src/services/cash-drawer-api';
 import { useStation } from '@/src/stations/station-context';
 import { fontFamily } from '@/src/theme/typography';
+import { Icon } from '@/src/components/ui/icon';
 import { AppModal } from '@/src/components/ui/app-modal';
 import { Btn } from '@/src/components/ui/button';
 import { Field } from '@/src/components/ui/field';
@@ -615,12 +616,14 @@ export function ServerCheckoutDialog({
             <Txt variant="caption" muted>{t('checkout.totalCaps')}</Txt>
             <Txt style={styles.total}>{formatVnd(total)}</Txt>
           </View>
+          {/* chọn phương thức nằm giữa, dưới tổng tiền; icon tiền mặt / QR nằm ở đây thay vì trên nút xác nhận */}
           <Segmented<PaymentTab>
             value={tab}
             onChange={changeTab}
+            style={styles.methodSwitch}
             options={[
-              { value: 'cash', label: t('checkout.tabCash') },
-              { value: 'qr', label: t('checkout.tabQr') },
+              { value: 'cash', label: t('checkout.tabCash'), icon: 'cash' },
+              { value: 'qr', label: t('checkout.tabQr'), icon: 'qr' },
             ]}
           />
           {tab === 'cash' ? (
@@ -632,6 +635,7 @@ export function ServerCheckoutDialog({
                 onChangeText={(text) => setTendered(text.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
                 clearable
+                suffix="₫"
               />
               {tenderedSuggestions.length > 0 ? (
                 <View style={styles.suggestions}>
@@ -691,7 +695,16 @@ export function ServerCheckoutDialog({
                 onPress={() => void checkPayos(true)}
               />
             </View>
-          ) : null}
+          ) : qrPayment ? null : (
+            // chưa tạo mã: khung QR trống ở giữa, đúng chỗ mã sẽ hiện sau khi bấm "Tạo mã QR"
+            <View style={styles.qrArea}>
+              <View style={styles.qrFrame}>
+                <View style={styles.qrPlaceholder}>
+                  <Icon name="qr" size={72} color="#BFBFBF" />
+                </View>
+              </View>
+            </View>
+          )}
           {/* "Quay lại sửa đơn" bên trái, nút chính (thu tiền mặt / tạo mã QR) bên phải, cùng một hàng */}
           <View style={styles.actions}>
             <Btn
@@ -705,7 +718,6 @@ export function ServerCheckoutDialog({
             {tab === 'cash' ? (
               <Btn
                 label={t('checkout.confirmCashReceived')}
-                icon="cash"
                 loading={busy === 'cash'}
                 disabled={tenderedAmount < total || submitting}
                 onPress={() => void confirmCash()}
@@ -714,7 +726,6 @@ export function ServerCheckoutDialog({
             ) : !qrPayment?.qrCode ? (
               <Btn
                 label={t('checkout.startQr')}
-                icon="qr"
                 loading={busy === 'qr'}
                 disabled={submitting}
                 onPress={() => void showQr()}
@@ -762,6 +773,7 @@ export function ServerCheckoutDialog({
 const styles = StyleSheet.create({
   body: { gap: 16 },
   totalBox: { alignItems: 'center', gap: 4 },
+  methodSwitch: { alignSelf: 'center' },
   total: { fontFamily: fontFamily.black, fontSize: 36, lineHeight: 44 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   changeBox: { alignItems: 'center', gap: 2 },
@@ -783,6 +795,17 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10 },
   actionBtn: { flex: 1 },
   qrFrame: { padding: 12, borderRadius: 8, backgroundColor: '#FFF' },
+  // cùng cỡ với mã QR (210) để khung không nhảy khi mã hiện ra
+  qrPlaceholder: {
+    width: 210,
+    height: 210,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#D9D9D9',
+  },
   scroll: { maxHeight: 620 },
   success: { alignItems: 'center', gap: 10, paddingVertical: 12 },
   billPreview: { alignSelf: 'stretch', alignItems: 'center' },

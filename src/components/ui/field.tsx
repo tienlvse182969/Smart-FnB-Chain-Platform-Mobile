@@ -24,8 +24,11 @@ export function Field({
   onBlur,
   inputRef,
   clearable,
+  suffix,
   ...rest
 }: Omit<TextInputProps, 'style' | 'onChange' | 'onFocus' | 'onBlur'> & {
+  /** Đơn vị cố định cuối ô (vd. "₫"), nằm sau nút ✕ / con mắt nên không thay chúng như `right`. */
+  suffix?: string;
   onFocus?: () => void;
   onBlur?: () => void;
   /** Hiện nút ✕ xoá hết khi ô đang được chọn và có nội dung. */
@@ -65,6 +68,16 @@ export function Field({
         <Icon name={revealed ? 'hide' : 'show'} size={18} color={theme.color_text_caption} />
       </Pressable>
     ) : undefined);
+  const extra = suffix ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {trailing}
+      <Txt variant="body" muted style={{ paddingLeft: 8 }}>
+        {suffix}
+      </Txt>
+    </View>
+  ) : (
+    trailing
+  );
 
   const styles: Partial<InputItemStyle> = {
     container: {
@@ -98,7 +111,7 @@ export function Field({
         labelPosition="left"
         labelNumber={left ? 1 : 0}
         clear={false}
-        extra={trailing}
+        extra={extra}
         styles={styles}
         onFocus={() => {
           setFocused(true);
