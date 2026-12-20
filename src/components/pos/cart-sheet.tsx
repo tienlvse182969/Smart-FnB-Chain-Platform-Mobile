@@ -17,13 +17,15 @@ import { useAppTheme } from '@/src/theme/use-theme';
 
 const DANGER = '#C0392B';
 
-/** Khoảng cách từ thanh giỏ nổi tới các cạnh của lưới món. */
+/** Khoảng cách từ thanh giỏ nổi tới hai cạnh bên của lưới món. */
 export const CART_BAR_INSET = 12;
+/** Khoảng cách tới đáy, hẹp hơn hai bên để thanh nằm thấp, đỡ che lưới món. */
+const CART_BAR_BOTTOM = 6;
 
 /**
  * Thanh giỏ hàng nổi trên lưới món (CS-01): số món + tổng tiền và nút Xem giỏ hàng (thanh toán nằm trong
  * hộp giỏ hàng để thu ngân kiểm tra đơn trước).
- * Bo 4 góc, đổ bóng, cách các cạnh `CART_BAR_INSET`; lưới món cuộn bên dưới nên cần chừa `onHeight`
+ * Bo 4 góc, đổ bóng, cách hai bên `CART_BAR_INSET`, cách đáy `CART_BAR_BOTTOM`; lưới món cuộn bên dưới nên cần chừa `onHeight`
  * ở cuối danh sách. Màn hình khách mất kết nối thì hiện cảnh báo đỏ (BR-47) — chạm để mở hộp ghép lại.
  */
 export function CartBar({
@@ -56,7 +58,7 @@ export function CartBar({
     <View
       style={styles.floatWrap}
       pointerEvents="box-none"
-      onLayout={(e) => onHeight?.(e.nativeEvent.layout.height + CART_BAR_INSET)}>
+      onLayout={(e) => onHeight?.(e.nativeEvent.layout.height + CART_BAR_BOTTOM)}>
       <View style={[styles.bar, { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin }]}>
         <Pressable
           accessibilityRole="button"
@@ -196,7 +198,7 @@ export function CartDialog({
 
 const styles = StyleSheet.create({
   // nổi trên lưới món, không chạm cạnh trái/phải/dưới
-  floatWrap: { position: 'absolute', left: CART_BAR_INSET, right: CART_BAR_INSET, bottom: CART_BAR_INSET },
+  floatWrap: { position: 'absolute', left: CART_BAR_INSET, right: CART_BAR_INSET, bottom: CART_BAR_BOTTOM },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
