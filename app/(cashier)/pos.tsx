@@ -1,7 +1,7 @@
-import { toast } from '@/src/components/ui/toast';
+import { toast, useLoadingToast } from '@/src/components/ui/toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/src/components/empty-state';
@@ -172,6 +172,8 @@ export default function PosScreen() {
       });
     return () => { active = false; };
   }, [applyMenu, reloadToken, replaceMenu, selectedStation?.id]);
+
+  useLoadingToast(menuLoading, t('common.loading'));
 
   const refreshMenu = useCallback(() => {
     pullRefresh.current = true;
@@ -443,7 +445,6 @@ export default function PosScreen() {
               <Btn label="Tải lại" size="sm" onPress={() => setReloadToken((value) => value + 1)} />
             </View>
           ) : null}
-          {menuLoading ? <ActivityIndicator style={styles.loader} color={theme.brand_primary} /> : null}
           <FlatList
             key={`${activeCategory}-${columns}`}
             style={styles.list}
@@ -464,8 +465,9 @@ export default function PosScreen() {
                 colors={[theme.brand_primary]}
               />
             }
+            // đang tải thực đơn: để trống, toast "đang tải" đã báo — khỏi hiện "chưa có món nào"
             ListEmptyComponent={
-              searching ? (
+              menuLoading ? null : searching ? (
                 <EmptyState icon="search" title={t('pos.noResultsTitle')} hint={t('pos.noResultsHint')} />
               ) : (
                 <EmptyState icon="receipt" title={t('pos.emptyMenu')} />
@@ -563,7 +565,6 @@ const styles = StyleSheet.create({
   searchField: { flex: 1 },
   tabsWrap: { paddingHorizontal: GRID_PADDING, paddingTop: 8 },
   menuNotice: { margin: GRID_PADDING, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, gap: 8 },
-  loader: { padding: 20 },
   list: { flex: 1 },
   grid: { gap: GRID_GAP, padding: GRID_PADDING },
   row: { gap: GRID_GAP },

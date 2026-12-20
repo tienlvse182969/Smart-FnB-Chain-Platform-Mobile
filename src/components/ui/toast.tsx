@@ -1,4 +1,5 @@
 import { Toast } from '@ant-design/react-native';
+import { useEffect } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 
 import { Icons } from '@/src/components/ui/icon';
@@ -33,10 +34,10 @@ function show(kind: Kind) {
 }
 
 /**
- * Toast đen giữa màn hình kèm vòng quay, không tự tắt và chặn chạm (mask) cho tới khi gọi
- * `toast.remove(key)` — dùng khi chờ máy chủ xử lý (vd. chốt đơn trước khi mở hộp thanh toán).
+ * Toast đen giữa màn hình kèm vòng quay, không tự tắt cho tới khi gọi `toast.remove(key)` — dùng khi chờ
+ * máy chủ xử lý (vd. chốt đơn trước khi mở hộp thanh toán). Mặc định chặn chạm (mask).
  */
-function loading(content: string) {
+function loading(content: string, mask = true) {
   return Toast.info(
     {
       content: (
@@ -48,8 +49,27 @@ function loading(content: string) {
     },
     0,
     undefined,
-    true,
+    mask,
   );
+}
+
+/**
+ * Toast đen "đang tải" khi màn hình đang tải dữ liệu lần đầu (`active`), thay cho vòng quay giữa trang và để
+ * màn khỏi hiện trạng thái trống ("chưa có món nào") trong lúc chờ. Không chặn chạm: vẫn bấm thanh điều hướng
+ * sang màn khác được. Quá `delayMs` mới hiện để tải nhanh thì khỏi nháy; gỡ khi tải xong hoặc rời màn.
+ */
+export function useLoadingToast(active: boolean, content: string, delayMs = 250) {
+  useEffect(() => {
+    if (!active) return;
+    let key: number | null = null;
+    const timer = setTimeout(() => {
+      key = loading(content, false);
+    }, delayMs);
+    return () => {
+      clearTimeout(timer);
+      if (key !== null) Toast.remove(key);
+    };
+  }, [active, content, delayMs]);
 }
 
 /** Chờ trình vẽ xong hai khung hình (khung đã gỡ toast đã lên màn hình). */

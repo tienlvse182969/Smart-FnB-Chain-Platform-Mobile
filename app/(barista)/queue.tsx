@@ -1,4 +1,4 @@
-import { toast } from '@/src/components/ui/toast';
+import { toast, useLoadingToast } from '@/src/components/ui/toast';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -100,6 +100,8 @@ export default function BaristaQueueScreen() {
     const timer = setInterval(() => void refresh(), 5_000);
     return () => clearInterval(timer);
   }, [refresh]);
+  // lần tải đầu khi vào màn: toast đang tải, và chưa hiện "chưa có món nào cần làm" / cột Sẵn sàng trống
+  useLoadingToast(loading, t('common.loading'));
 
   // Âm báo khi có ly/phần mới vào hàng đợi (mọi loại, không theo bộ lọc Đồ uống/Đồ ăn).
   const unitIds = useMemo(
@@ -268,7 +270,7 @@ export default function BaristaQueueScreen() {
       <View style={[styles.divider, { backgroundColor: theme.border_color_thin }]} />
       {readyOrders.length === 0 ? (
         <View style={styles.readyEmpty}>
-          <EmptyState icon="ready" title={t('baristaQueue.readyEmpty')} />
+          {loading ? null : <EmptyState icon="ready" title={t('baristaQueue.readyEmpty')} />}
         </View>
       ) : (
         <FlatList
@@ -292,8 +294,6 @@ export default function BaristaQueueScreen() {
         />
       </View>
 
-      {loading ? <ActivityIndicator color={theme.brand_primary} style={styles.loader} /> : null}
-
       {queueWidth > 0 ? (
         <FlatList
           key={`cols-${columns}`}
@@ -305,7 +305,9 @@ export default function BaristaQueueScreen() {
           columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
           refreshControl={refreshControl}
           ListEmptyComponent={
-            <EmptyState icon="bellOff" title={t('baristaQueue.emptyTitle')} hint={t('baristaQueue.emptyHint')} />
+            loading ? null : (
+              <EmptyState icon="bellOff" title={t('baristaQueue.emptyTitle')} hint={t('baristaQueue.emptyHint')} />
+            )
           }
           renderItem={({ item }) => (
             <View style={{ width: cardWidth }}>
@@ -341,7 +343,6 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   queueSide: { flex: 1 },
   headerWrap: { paddingHorizontal: GRID_PADDING, paddingTop: 16 },
-  loader: { paddingVertical: 8 },
   list: { flex: 1 },
   grid: { gap: GRID_GAP, padding: GRID_PADDING, paddingBottom: 24 },
   // stretch: các thẻ cùng hàng cao bằng thẻ cao nhất (thẻ tự giãn bằng flexGrow)

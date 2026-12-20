@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CashTag, DANGER, MovementRow, Panel, signedVnd } from '@/src/components/cash-drawer/bits';
@@ -18,7 +18,7 @@ import { ScreenHeader } from '@/src/components/screen-header';
 import { Btn } from '@/src/components/ui/button';
 import { Icon } from '@/src/components/ui/icon';
 import { Segmented } from '@/src/components/ui/segmented';
-import { toast } from '@/src/components/ui/toast';
+import { toast, useLoadingToast } from '@/src/components/ui/toast';
 import { Txt } from '@/src/components/ui/txt';
 import type { CashDrawerPolicy, CashMovement, DrawerCount } from '@/src/data/cash-drawer';
 import type { HistoryOrder } from '@/src/data/types';
@@ -97,6 +97,10 @@ export default function CashDrawerScreen() {
       void reload();
     }, [reload]),
   );
+  // chưa có số liệu két lần nào (vừa vào màn): toast đang tải thay cho vòng quay giữa trang
+  useLoadingToast(Boolean(stationId) && !load && !loadError, t('common.loading'));
+  // bấm Làm mới: hiện toast ngay (không chờ), để thu ngân thấy nút đã ăn kể cả khi tải nhanh
+  useLoadingToast(refreshing, t('common.loading'), 0);
 
   const drawer = load?.initialized ? load : null;
   const wide = width >= TWO_COLUMN_MIN;
@@ -117,9 +121,7 @@ export default function CashDrawerScreen() {
             <EmptyState icon="cash" title={t('cashDrawer.loadFailed')} hint={loadError} />
             <Btn label={t('cashDrawer.retry')} icon="refresh" variant="ghost" onPress={() => void reload()} style={styles.selfCenter} />
           </View>
-        ) : (
-          <ActivityIndicator />
-        )}
+        ) : null}
       </SafeAreaView>
     );
   }
