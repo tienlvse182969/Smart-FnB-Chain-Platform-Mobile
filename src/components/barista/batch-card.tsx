@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 // Image của React Native, không dùng expo-image — xem lý do ở MenuItemCard (blur của AppModal).
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 
 import { waitLevelOf } from '@/src/data/batching';
 import { NumberBox } from '@/src/components/number-box';
@@ -68,7 +69,7 @@ function BigButton({
         pressed && { opacity: 0.7 },
       ]}>
       {loading ? (
-        <ActivityIndicator size="small" color={fg} />
+        <Spinner size="small" color={fg} />
       ) : icon ? (
         <Icon name={icon} size={19} color={fg} />
       ) : null}

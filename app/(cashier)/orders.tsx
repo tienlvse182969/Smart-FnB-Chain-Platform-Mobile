@@ -2,7 +2,6 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ActivityIndicator,
   Animated,
   Pressable,
   RefreshControl,
@@ -11,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/src/components/empty-state';
@@ -332,7 +332,7 @@ export default function OrdersScreen() {
             onEndReached={loadMore}
             onEndReachedThreshold={0.5}
             ListFooterComponent={
-              hasMore ? <ActivityIndicator style={styles.moreLoader} color={theme.brand_primary} /> : null
+              hasMore ? <Spinner style={styles.moreLoader} color={theme.brand_primary} /> : null
             }
             // tiêu đề ngày ghim ở trên khi cuộn, tới ngày cũ hơn thì bị đẩy lên
             stickySectionHeadersEnabled={grouped}

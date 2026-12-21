@@ -1,6 +1,7 @@
 import { Toast } from '@ant-design/react-native';
 import { useEffect } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { Text } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 
 import { Icons } from '@/src/components/ui/icon';
 import { fontFamily } from '@/src/theme/typography';
@@ -45,7 +46,7 @@ function loading(content: string, mask = true) {
           {content}
         </Text>
       ),
-      icon: <ActivityIndicator size="large" color="#fff" />,
+      icon: <Spinner size="large" color="#fff" />,
     },
     0,
     undefined,

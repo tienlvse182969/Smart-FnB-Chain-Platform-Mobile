@@ -1,6 +1,7 @@
 import { Button } from '@ant-design/react-native';
 import type { ButtonStyles } from '@ant-design/react-native/lib/button/style';
-import { ActivityIndicator, View, type ViewStyle } from 'react-native';
+import { View, type ViewStyle } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 
 import { useAppTheme } from '@/src/theme/use-theme';
 import { Icon, type IconName } from './icon';
@@ -70,7 +71,7 @@ export function Btn({
       styles={styles}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
         {loading ? (
-          <ActivityIndicator size="small" color={fg} />
+          <Spinner size="small" color={fg} />
         ) : icon ? (
           <Icon name={icon} size={size === 'sm' ? 15 : 17} color={fg} />
         ) : null}

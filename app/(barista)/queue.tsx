@@ -2,7 +2,6 @@ import { toast, useLoadingToast } from '@/src/components/ui/toast';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ActivityIndicator,
   FlatList,
   // Image của React Native, không dùng expo-image — xem lý do ở MenuItemCard (blur của AppModal).
   Image,
@@ -13,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BatchCard, WAIT_LEVEL_COLOR } from '@/src/components/barista/batch-card';
@@ -283,7 +283,7 @@ export default function BaristaQueueScreen() {
             pressed && { opacity: 0.7 },
           ]}>
           {pending === `deliver:${o.id}` ? (
-            <ActivityIndicator size="small" color={theme.brand_on_primary} />
+            <Spinner size="small" color={theme.brand_on_primary} />
           ) : (
             <Icon name="served" size={18} color={theme.brand_on_primary} />
           )}

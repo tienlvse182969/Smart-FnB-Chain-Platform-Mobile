@@ -1,6 +1,7 @@
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/src/auth/auth-context';
@@ -71,7 +72,7 @@ export default function SelectStationScreen() {
           </View>
           <Btn label="Đăng xuất" onPress={() => void logout()} />
         </View>
-        {loading ? <ActivityIndicator color={theme.brand_primary} /> : null}
+        {loading ? <Spinner color={theme.brand_primary} /> : null}
         {error ? (
           <View style={[styles.notice, { backgroundColor: theme.fill_base, borderColor: theme.brand_error }]}>
             <Txt color={theme.brand_error}>{error}</Txt>
