@@ -178,6 +178,7 @@ export function BatchCard({
               ]}>
               {/* Số bàn để biết mang ly ra bàn nào; đơn chưa gán bàn mới hiện số đơn. Cùng ô số với cột Sẵn sàng nhận. */}
               <NumberBox
+                style={styles.numberBox}
                 label={e.tableNumber != null ? t('baristaQueue.tableLabel') : t('baristaQueue.orderLabel')}
                 value={e.tableNumber != null ? String(e.tableNumber) : String(e.callNumber)}
               />
@@ -263,10 +264,9 @@ export function BatchCard({
 const PAPER = { waiting: '#FFF8C9', started: '#D4EBFF' } as const;
 
 const styles = StyleSheet.create({
-  // flexGrow: giãn bằng thẻ cao nhất cùng hàng trong lưới; nút bấm luôn nằm đáy thẻ (btnRow marginTop auto)
+  // thẻ chỉ cao theo danh sách bàn/đơn bên trong — không flexGrow, để không giãn theo thẻ/cột bên cạnh
   // góc gần vuông như giấy thật; bóng lệch xuống dưới để tờ giấy như hơi tách khỏi bảng ở mép dưới
   card: {
-    flexGrow: 1,
     borderRadius: 2,
     shadowColor: '#000',
     shadowOpacity: 0.28,
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   // paddingTop chừa dải keo phía trên để nội dung không nằm đè lên
-  cardInner: { flexGrow: 1, borderRadius: 2, padding: 14, paddingTop: 22, gap: 10, overflow: 'hidden' },
+  cardInner: { borderRadius: 2, padding: 14, paddingTop: 22, gap: 10, overflow: 'hidden' },
   glueStrip: { position: 'absolute', top: 0, left: 0, right: 0, height: 18, backgroundColor: 'rgba(0,0,0,0.035)' },
   curlShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 10, backgroundColor: 'rgba(0,0,0,0.045)' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -294,14 +294,17 @@ const styles = StyleSheet.create({
   moreText: { fontFamily: fontFamily.bold, fontSize: 13, textDecorationLine: 'underline' },
   cups: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 4 },
   cupRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10 },
-  cupInfo: { flex: 1, gap: 2, minHeight: 56, justifyContent: 'center' },
+  // ô Bàn/Đơn vuông 48×48, cao bằng nút "Xong" (BigButton minHeight 48); số 3 chữ số thì ô tự rộng ra.
+  // Dòng tuỳ chọn tối thiểu cao bằng ô.
+  numberBox: { height: 48, minWidth: 48 },
+  cupInfo: { flex: 1, gap: 2, minHeight: 48, justifyContent: 'center' },
   bulletRow: { flexDirection: 'row', gap: 6 },
   bulletText: { flex: 1 },
   cupQty: { fontFamily: fontFamily.black, fontSize: 18, lineHeight: 24, alignSelf: 'center' },
   cupText: { fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 20 },
   cupDefault: { fontFamily: fontFamily.regular, opacity: 0.55 },
   note: { fontFamily: fontFamily.bold, fontSize: 13 },
-  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 'auto' },
+  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   bigBtn: {
     minHeight: 48,
     minWidth: 80,

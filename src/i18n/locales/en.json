@@ -312,7 +312,10 @@
     "outOfStockTitle": "Paid but out of stock — tell the manager",
     "outOfStockItem": "#{{call}} · {{name}}",
     "showMoreCups": "+{{count}} more servings",
-    "showLessCups": "Show less"
+    "showLessCups": "Show less",
+    "filterAllCount": "All ({{count}})",
+    "filterNew": "New ({{count}})",
+    "filterStarted": "In progress ({{count}})"
   },
   "baristaMenu": {
     "title": "Item check",

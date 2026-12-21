@@ -8,6 +8,7 @@ import {
   Image,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -18,13 +19,15 @@ import { BatchCard, WAIT_LEVEL_COLOR } from '@/src/components/barista/batch-card
 import { EmptyState } from '@/src/components/empty-state';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { SplitPanelLayout } from '@/src/components/split-panel-layout';
+import { Segmented } from '@/src/components/ui/segmented';
 import { Icon } from '@/src/components/ui/icon';
 import { Txt } from '@/src/components/ui/txt';
 import { waitLevelOf } from '@/src/data/batching';
 import { clockAt, durationSince } from '@/src/data/format';
+import { customOptions } from '@/src/data/order-utils';
 import { serverNow } from '@/src/data/server-clock';
 import { useStore } from '@/src/data/store';
-import type { Batch } from '@/src/data/types';
+import { SIZE_GROUP_ID, type Batch } from '@/src/data/types';
 import { useNow } from '@/src/data/use-now';
 import { completeUnit, deliverOrder, loadBaristaQueue, loadReadyOrders, startBatch, type ReadyCounterOrder } from '@/src/services/barista-api';
 import { loadBaristaMenu } from '@/src/services/cashier-api';
@@ -37,6 +40,25 @@ const GRID_GAP = 12;
 const GRID_PADDING = 12;
 /** Độ rộng mong muốn tối thiểu của một thẻ mẻ (dùng để tính thêm cột trên màn rất rộng). */
 const MIN_CARD_WIDTH = 320;
+/** Khớp với MAX_VISIBLE_CUPS của BatchCard: thẻ chỉ hiện sẵn chừng này dòng ly. */
+const VISIBLE_CUPS = 4;
+
+/**
+ * Ước lượng chiều cao tương đối của một thẻ mẻ (đơn vị ≈ một dòng bàn/đơn) để chia thẻ vào các cột
+ * cho đều: phần đầu + nút ≈ 2 dòng, mỗi dòng ly 1 dòng, dòng có nhiều tuỳ chọn/ghi chú cao hơn chút.
+ */
+function estimateBatchHeight(batch: Batch) {
+  const visible = batch.entries.slice(0, VISIBLE_CUPS);
+  const cups = visible.reduce((sum, e) => {
+    const lines =
+      customOptions(e.line.options).filter((o) => o.groupId !== SIZE_GROUP_ID).length + (e.line.note ? 1 : 0);
+    return sum + 1 + 0.35 * Math.max(0, lines - 2);
+  }, 0);
+  return 2 + cups + (batch.entries.length > VISIBLE_CUPS ? 0.4 : 0);
+}
+
+/** Bộ lọc hàng đợi: tất cả / đơn mới (chưa bấm Bắt đầu làm) / đang làm. */
+type StateFilter = 'all' | 'waiting' | 'started';
 
 /**
  * Màn hình pha chế (BA-01, BA-02): hàng đợi đã gom mẻ theo mục 8, cột "Sẵn sàng nhận" để bấm
@@ -60,6 +82,7 @@ export default function BaristaQueueScreen() {
   const [pending, setPending] = useState<string | null>(null);
   const working = pending !== null;
   const [queueWidth, setQueueWidth] = useState(0);
+  const [stateFilter, setStateFilter] = useState<StateFilter>('all');
 
   const refresh = useCallback(async (showLoader = false) => {
     if (showLoader) setLoading(true);
@@ -157,6 +180,27 @@ export default function BaristaQueueScreen() {
   const columns = Math.min(3, Math.max(wide ? 2 : 1, fit));
   const cardWidth = (inner - GRID_GAP * (columns - 1)) / columns;
 
+  // Lưới kiểu bảng ghim (masonry): mỗi cột xếp thẻ độc lập, thẻ ngắn không phải chờ thẻ cao cùng hàng.
+  // Theo thứ tự FIFO, mỗi mẻ vào cột đang thấp nhất (bằng nhau thì cột bên trái) — nên các mẻ cũ nhất
+  // vẫn nằm hàng trên, đọc từ trái sang phải.
+  const startedCount = batches.filter((b) => b.state === 'started').length;
+  const visibleBatches = useMemo(
+    () => (stateFilter === 'all' ? batches : batches.filter((b) => b.state === stateFilter)),
+    [batches, stateFilter],
+  );
+
+  const batchColumns = useMemo(() => {
+    const cols: Batch[][] = Array.from({ length: columns }, () => []);
+    const heights = new Array<number>(columns).fill(0);
+    for (const batch of visibleBatches) {
+      let target = 0;
+      for (let c = 1; c < columns; c++) if (heights[c] < heights[target]) target = c;
+      cols[target].push(batch);
+      heights[target] += estimateBatchHeight(batch);
+    }
+    return cols;
+  }, [visibleBatches, columns]);
+
   // Ảnh cho từng món trong đơn chờ nhận: theo menuItemId nếu backend có trả, không thì dò theo tên món.
   const imageByName = useMemo(
     () => new Map(state.menu.filter((m) => m.image).map((m) => [m.name.trim().toLowerCase(), m.image])),
@@ -251,7 +295,10 @@ export default function BaristaQueueScreen() {
 
   const readyHeader = (
     <View style={styles.readyHead}>
-      <Icon name="ready" size={22} />
+      {/* icon trong ô viền như ô "ĐƠN" cạnh tiêu đề modal chi tiết đơn (NumberBox) */}
+      <View style={[styles.readyHeadIcon, { borderColor: theme.border_color_base }]}>
+        <Icon name="ready" size={26} />
+      </View>
       <View style={styles.readyHeadText}>
         <Txt variant="h2" style={styles.readyTitle}>
           {t('baristaQueue.readyTitle')}
@@ -285,6 +332,18 @@ export default function BaristaQueueScreen() {
     </>
   );
 
+  // Dữ liệu và thao tác của thẻ sticky note cho một mẻ.
+  const batchProps = (item: Batch) => ({
+    batch: item,
+    image: imageByMenuItem.get(item.menuItemId),
+    now,
+    busy: pending?.startsWith(`${item.key}:`) ? pending.slice(item.key.length + 1) : null,
+    disabled: working,
+    onStart: (unitIds: string[]) => void mutate(`${item.key}:start`, () => startBatch(unitIds)),
+    onFinish: (unitIds: string[], part: string) =>
+      void mutate(`${item.key}:${part}`, () => Promise.all(unitIds.map(completeUnit))),
+  });
+
   const queueSide = (
     <View style={styles.queueSide}>
       <View style={styles.headerWrap}>
@@ -292,39 +351,38 @@ export default function BaristaQueueScreen() {
           title={t('baristaQueue.title')}
           subtitle={t('baristaQueue.subtitle', { batches: batches.length, cups })}
         />
+        <Segmented<StateFilter>
+          style={styles.filter}
+          value={stateFilter}
+          onChange={setStateFilter}
+          options={[
+            { value: 'all', label: t('baristaQueue.filterAllCount', { count: batches.length }) },
+            { value: 'waiting', label: t('baristaQueue.filterNew', { count: batches.length - startedCount }) },
+            { value: 'started', label: t('baristaQueue.filterStarted', { count: startedCount }) },
+          ]}
+        />
       </View>
 
       {queueWidth > 0 ? (
-        <FlatList
-          key={`cols-${columns}`}
-          style={styles.list}
-          data={batches}
-          numColumns={columns}
-          keyExtractor={(b) => b.key}
-          contentContainerStyle={styles.grid}
-          columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
-          refreshControl={refreshControl}
-          ListEmptyComponent={
+        <ScrollView style={styles.list} contentContainerStyle={styles.grid} refreshControl={refreshControl}>
+          {batches.length === 0 ? (
             loading ? null : (
               <EmptyState icon="bellOff" title={t('baristaQueue.emptyTitle')} hint={t('baristaQueue.emptyHint')} />
             )
-          }
-          renderItem={({ item }) => (
-            <View style={{ width: cardWidth }}>
-              <BatchCard
-                batch={item}
-                image={imageByMenuItem.get(item.menuItemId)}
-                now={now}
-                busy={pending?.startsWith(`${item.key}:`) ? pending.slice(item.key.length + 1) : null}
-                disabled={working}
-                onStart={(unitIds) => void mutate(`${item.key}:start`, () => startBatch(unitIds))}
-                onFinish={(unitIds, part) =>
-                  void mutate(`${item.key}:${part}`, () => Promise.all(unitIds.map(completeUnit)))
-                }
-              />
+          ) : visibleBatches.length === 0 ? (
+            <EmptyState icon="filter" title={t('baristaMenu.noStatusMatch')} />
+          ) : (
+            <View style={styles.gridRow}>
+              {batchColumns.map((column, index) => (
+                <View key={index} style={[styles.gridColumn, { width: cardWidth }]}>
+                  {column.map((item) => (
+                    <BatchCard key={item.key} {...batchProps(item)} />
+                  ))}
+                </View>
+              ))}
             </View>
           )}
-        />
+        </ScrollView>
       ) : null}
     </View>
   );
@@ -343,12 +401,23 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   queueSide: { flex: 1 },
   headerWrap: { paddingHorizontal: GRID_PADDING, paddingTop: 16 },
+  filter: { flexWrap: 'wrap', paddingBottom: 4 },
   list: { flex: 1 },
-  grid: { gap: GRID_GAP, padding: GRID_PADDING, paddingBottom: 24 },
-  // stretch: các thẻ cùng hàng cao bằng thẻ cao nhất (thẻ tự giãn bằng flexGrow)
-  gridRow: { gap: GRID_GAP, alignItems: 'stretch' },
+  grid: { padding: GRID_PADDING, paddingBottom: 24 },
+  // các cột đứng cạnh nhau, mỗi cột cao theo các thẻ của nó; thẻ cao theo nội dung, không giãn theo thẻ khác
+  gridRow: { flexDirection: 'row', gap: GRID_GAP, alignItems: 'flex-start' },
+  gridColumn: { gap: GRID_GAP },
   divider: { height: StyleSheet.hairlineWidth },
-  readyHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
+  readyHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  // cùng khung với NumberBox: rộng 64, cao 56, bo 8, viền 1
+  readyHeadIcon: {
+    width: 64,
+    height: 56,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   readyHeadText: { flex: 1, gap: 3 },
   readyTitle: { fontFamily: fontFamily.semibold },
   readyEmpty: { flex: 1, justifyContent: 'center' },
