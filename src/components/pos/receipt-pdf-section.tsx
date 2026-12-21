@@ -1,7 +1,8 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, PixelRatio, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, PixelRatio, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 
 import { getPosPrinter, type PdfPage } from '@/modules/pos-printer';
 import { toast } from '@/src/components/ui/toast';
@@ -115,7 +116,7 @@ function PdfPages({
     case 'loading':
       return (
         <View style={styles.center}>
-          <ActivityIndicator color={theme.brand_primary} />
+          <Spinner color={theme.brand_primary} />
           <Txt variant="caption" muted>
             {loadingText}
           </Txt>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 
 import { AppModal } from '@/src/components/ui/app-modal';
 import { Btn } from '@/src/components/ui/button';
@@ -179,7 +180,7 @@ export function CustomerDisplayDialog() {
       <View style={styles.feedback}>
         {submitting ? (
           <View style={styles.feedbackRow}>
-            <ActivityIndicator size="small" color={theme.brand_primary} />
+            <Spinner size="small" color={theme.brand_primary} />
             <Txt variant="caption" muted>
               {t('customerDisplay.dialog.submitting')}
             </Txt>

@@ -312,7 +312,10 @@
     "outOfStockTitle": "Đã trả tiền nhưng hết món — báo Quản lý",
     "outOfStockItem": "#{{call}} · {{name}}",
     "showMoreCups": "+{{count}} phần nữa",
-    "showLessCups": "Thu gọn"
+    "showLessCups": "Thu gọn",
+    "filterAllCount": "Tất cả ({{count}})",
+    "filterNew": "Đơn mới ({{count}})",
+    "filterStarted": "Đang thực hiện ({{count}})"
   },
   "baristaMenu": {
     "title": "Kiểm tra món",

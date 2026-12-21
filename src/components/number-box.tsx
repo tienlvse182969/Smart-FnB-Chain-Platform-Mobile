@@ -1,4 +1,4 @@
-import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import { Txt } from '@/src/components/ui/txt';
 import { fontFamily } from '@/src/theme/typography';
@@ -13,6 +13,7 @@ export function NumberBox({
   value,
   valueStyle,
   compact,
+  style,
 }: {
   label: string;
   value: string | number;
@@ -20,10 +21,12 @@ export function NumberBox({
   valueStyle?: StyleProp<TextStyle>;
   /** bản nhỏ cao bằng icon tròn 36px, vd. dòng thu đơn ở màn két tiền */
   compact?: boolean;
+  /** ghi đè khung ô, vd. cao bằng nút "Xong" trên thẻ mẻ pha chế */
+  style?: StyleProp<ViewStyle>;
 }) {
   const theme = useAppTheme();
   return (
-    <View style={[styles.box, compact && styles.boxCompact, { borderColor: theme.border_color_base }]}>
+    <View style={[styles.box, compact && styles.boxCompact, { borderColor: theme.border_color_base }, style]}>
       <Txt variant="tiny" muted style={[styles.label, compact && styles.labelCompact]}>
         {label}
       </Txt>

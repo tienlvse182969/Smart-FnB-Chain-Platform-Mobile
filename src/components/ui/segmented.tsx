@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 
+import type { IconName } from './icon';
 import { Pill } from './pill';
 
 /** Segmented control (antd-mobile-rn v5 không có sẵn) — dựng bằng hàng antd `Tag` chọn đơn. */
@@ -10,7 +11,7 @@ export function Segmented<T extends string>({
   style,
 }: {
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; icon?: IconName }[];
   onChange: (value: T) => void;
   style?: object;
 }) {
@@ -20,6 +21,7 @@ export function Segmented<T extends string>({
         <Pill
           key={opt.value}
           label={opt.label}
+          icon={opt.icon}
           selected={opt.value === value}
           onPress={() => onChange(opt.value)}
         />

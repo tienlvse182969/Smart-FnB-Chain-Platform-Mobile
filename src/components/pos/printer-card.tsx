@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 
 import { AppModal } from '@/src/components/ui/app-modal';
 import { Btn } from '@/src/components/ui/button';
@@ -196,7 +197,7 @@ export function PrinterCard() {
         />
         <ScrollView style={styles.list}>
           {devices === null ? (
-            <ActivityIndicator color={theme.brand_primary} />
+            <Spinner color={theme.brand_primary} />
           ) : devices.length === 0 ? (
             <Txt variant="caption" muted>
               {loadError ?? t(`printer.pickEmpty.${transport}`)}

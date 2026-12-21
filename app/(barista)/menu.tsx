@@ -1,4 +1,4 @@
-import { toast } from '@/src/components/ui/toast';
+import { toast, useLoadingToast } from '@/src/components/ui/toast';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -96,14 +96,19 @@ export default function BaristaMenuScreen() {
   const [width, setWidth] = useState(0);
   const [view, changeView] = useMenuView();
 
+  /** chưa tải xong thực đơn lần đầu khi vào màn */
+  const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
     try {
       const menu = await loadBaristaMenu();
       replaceMenu(menu.menu, menu.categories);
     } catch (reason) {
       toast.fail(reason instanceof Error ? reason.message : t('baristaMenu.loadFailed'), 2, undefined, false);
+    } finally {
+      setLoading(false);
     }
   }, [replaceMenu, t]);
+  useLoadingToast(loading, t('common.loading'));
 
   const [refreshing, setRefreshing] = useState(false);
   const pullRefresh = useCallback(async () => {
@@ -418,8 +423,9 @@ export default function BaristaMenuScreen() {
                 colors={[theme.brand_primary]}
               />
             }
+            // đang tải thực đơn: để trống, toast "đang tải" đã báo — khỏi hiện "chưa có món nào"
             ListEmptyComponent={
-              matched.length > 0 ? (
+              loading ? null : matched.length > 0 ? (
                 <EmptyState icon="search" title={t('baristaMenu.noStatusMatch')} />
               ) : searching ? (
                 <EmptyState icon="search" title={t('pos.noResultsTitle')} hint={t('pos.noResultsHint')} />

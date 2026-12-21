@@ -2,7 +2,6 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ActivityIndicator,
   Animated,
   Pressable,
   RefreshControl,
@@ -11,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/src/components/empty-state';
@@ -22,7 +22,7 @@ import { Btn } from '@/src/components/ui/button';
 import { Field } from '@/src/components/ui/field';
 import { Icon, IconButton } from '@/src/components/ui/icon';
 import { Segmented } from '@/src/components/ui/segmented';
-import { toast } from '@/src/components/ui/toast';
+import { toast, useLoadingToast } from '@/src/components/ui/toast';
 import { Txt } from '@/src/components/ui/txt';
 import { dateTimeAt, formatVnd } from '@/src/data/format';
 import type { HistoryOrder } from '@/src/data/types';
@@ -113,30 +113,15 @@ export default function OrdersScreen() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const requestId = useRef(0);
-  /** người dùng vừa bấm đổi "Hôm nay" ↔ "30 ngày gần đây" → lần tải kế tiếp hiện toast đang tải */
-  const rangeSwitched = useRef(false);
-
-  const changeRange = useCallback((next: Range) => {
-    setRange((prev) => {
-      if (prev !== next) rangeSwitched.current = true;
-      return next;
-    });
-  }, []);
 
   const load = useCallback(
     async (mode: 'initial' | 'pull' | 'silent') => {
       const current = ++requestId.current;
       if (mode === 'initial') setLoading(true);
       if (mode === 'pull') setRefreshing(true);
-      const showToast = mode === 'initial' && rangeSwitched.current;
-      if (mode === 'initial') rangeSwitched.current = false;
       try {
-        const task = (async () => {
-          const next = await loadTodayOrders(range === 'today' ? 1 : 30);
-          const requests = await listCashRefundApprovals().catch(() => null);
-          return { next, requests };
-        })();
-        const { next, requests } = showToast ? await toast.whileLoading(task, t('common.loading')) : await task;
+        const next = await loadTodayOrders(range === 'today' ? 1 : 30);
+        const requests = await listCashRefundApprovals().catch(() => null);
         if (current !== requestId.current) return;
         setOrders(next);
         setLoadedRange(range);
@@ -165,6 +150,8 @@ export default function OrdersScreen() {
       };
     }, [load]),
   );
+  // Vào màn hoặc đổi "Hôm nay" ↔ "30 ngày gần đây": toast đang tải thay cho vòng quay / danh sách trống.
+  useLoadingToast(loading, t('common.loading'));
 
   // Mở từ màn két tiền (?focus=<orderId>&range=…&at=…): đổi bộ lọc, cuộn tới đơn rồi cho nháy.
   const params = useLocalSearchParams<{ focus?: string; range?: string; at?: string }>();
@@ -297,7 +284,7 @@ export default function OrdersScreen() {
         <View style={styles.filterRow}>
           <Segmented<Range>
             value={range}
-            onChange={changeRange}
+            onChange={setRange}
             options={[
               { value: 'today', label: t('refund.todayRange') },
               { value: 'recent', label: t('refund.recentRange') },
@@ -325,9 +312,7 @@ export default function OrdersScreen() {
           </View>
         ) : null}
 
-        {loading && orders.length === 0 ? (
-          <ActivityIndicator style={styles.loader} color={theme.brand_primary} />
-        ) : (
+        {loading && orders.length === 0 ? null : (
           <SectionList
             ref={listRef}
             sections={sections}
@@ -347,7 +332,7 @@ export default function OrdersScreen() {
             onEndReached={loadMore}
             onEndReachedThreshold={0.5}
             ListFooterComponent={
-              hasMore ? <ActivityIndicator style={styles.moreLoader} color={theme.brand_primary} /> : null
+              hasMore ? <Spinner style={styles.moreLoader} color={theme.brand_primary} /> : null
             }
             // tiêu đề ngày ghim ở trên khi cuộn, tới ngày cũ hơn thì bị đẩy lên
             stickySectionHeadersEnabled={grouped}
@@ -376,7 +361,7 @@ export default function OrdersScreen() {
               />
             }
             ListEmptyComponent={
-              error ? null : searching ? (
+              error || loading ? null : searching ? (
                 <EmptyState
                   icon="search"
                   title={t('orders.searchEmptyTitle')}
@@ -476,7 +461,6 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 8, paddingBottom: 8 },
   filterDivider: { width: 1, height: 24 },
   notice: { padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, gap: 8, marginBottom: 8 },
-  loader: { padding: 20 },
   moreLoader: { paddingVertical: 16 },
   sectionHeader: {
     flexDirection: 'row',

@@ -1,18 +1,58 @@
 import { Redirect, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/src/auth/auth-context';
 import { Btn } from '@/src/components/ui/button';
-import { Icon } from '@/src/components/ui/icon';
+import { Icon, type IconName } from '@/src/components/ui/icon';
 import { Txt } from '@/src/components/ui/txt';
+import { getCashDrawer, type CashDrawerLoad } from '@/src/services/cash-drawer-api';
 import { useStation } from '@/src/stations/station-context';
 import { useAppTheme } from '@/src/theme/use-theme';
+
+type AppTheme = ReturnType<typeof useAppTheme>;
+/** undefined: đang tải; null: không tải được */
+type DrawerStatus = CashDrawerLoad | null | undefined;
+
+/** Một dòng trạng thái két cho thẻ quầy: việc cần xử lý trước, rồi mới tới "sẵn sàng". */
+function drawerStatusLine(
+  status: DrawerStatus,
+  theme: AppTheme,
+): { text: string; icon: IconName; color?: string } {
+  if (status === undefined) return { text: 'Đang tải trạng thái két…', icon: 'preparing' };
+  if (status === null) return { text: 'Không tải được trạng thái két', icon: 'clear', color: theme.brand_error };
+  if (!status.initialized) return { text: 'Két chưa được khởi tạo', icon: 'vault', color: theme.brand_warning };
+  if (status.openCount) return { text: 'Lần chốt két trước chưa xong', icon: 'timer', color: theme.brand_warning };
+  if (status.recountPending) return { text: 'Két đang chờ đếm lại', icon: 'refresh', color: theme.brand_warning };
+  if (status.lowFloat) return { text: 'Két sắp hết tiền thối', icon: 'cash', color: theme.brand_warning };
+  return { text: 'Két sẵn sàng', icon: 'done', color: theme.brand_success };
+}
 
 export default function SelectStationScreen() {
   const theme = useAppTheme();
   const { user, loading: authLoading, logout } = useAuth();
   const { stations, selectedStation, loading, error, refresh, selectStation } = useStation();
+  const [drawers, setDrawers] = useState<Record<string, DrawerStatus>>({});
+
+  // Trạng thái két từng quầy: tải song song, quầy nào lỗi chỉ báo lỗi ở thẻ của quầy đó.
+  useEffect(() => {
+    let cancelled = false;
+    setDrawers({});
+    for (const station of stations) {
+      getCashDrawer(station.id)
+        .then((load) => {
+          if (!cancelled) setDrawers((prev) => ({ ...prev, [station.id]: load }));
+        })
+        .catch(() => {
+          if (!cancelled) setDrawers((prev) => ({ ...prev, [station.id]: null }));
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [stations]);
 
   if (authLoading) return null;
   if (user?.role !== 'CASHIER') return <Redirect href="/login" />;
@@ -32,7 +72,7 @@ export default function SelectStationScreen() {
           </View>
           <Btn label="Đăng xuất" onPress={() => void logout()} />
         </View>
-        {loading ? <ActivityIndicator color={theme.brand_primary} /> : null}
+        {loading ? <Spinner color={theme.brand_primary} /> : null}
         {error ? (
           <View style={[styles.notice, { backgroundColor: theme.fill_base, borderColor: theme.brand_error }]}>
             <Txt color={theme.brand_error}>{error}</Txt>
@@ -47,7 +87,9 @@ export default function SelectStationScreen() {
           </View>
         ) : null}
         <View style={styles.grid}>
-          {stations.map((station) => (
+          {stations.map((station) => {
+            const drawer = drawerStatusLine(drawers[station.id], theme);
+            return (
             <Pressable
               key={station.id}
               accessibilityRole="button"
@@ -62,12 +104,16 @@ export default function SelectStationScreen() {
               </View>
               <View style={styles.stationText}>
                 <Txt variant="h2">{station.name}</Txt>
-                <Txt variant="caption" muted>
-                  {station.printerConnection !== 'NONE' ? `Máy in: ${station.printerConnection}` : 'Chưa cấu hình máy in'}
-                </Txt>
+                <View style={[styles.drawerLine, !drawer.color && styles.drawerLineMuted]}>
+                  <Icon name={drawer.icon} size={14} color={drawer.color ?? theme.color_text_base} />
+                  <Txt variant="caption" color={drawer.color} style={styles.drawerText}>
+                    {drawer.text}
+                  </Txt>
+                </View>
               </View>
             </Pressable>
-          ))}
+            );
+          })}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -84,4 +130,7 @@ const styles = StyleSheet.create({
   station: { width: 260, borderWidth: 2, borderRadius: 8, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
   stationIcon: { width: 44, height: 44, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   stationText: { flex: 1, gap: 2 },
+  drawerLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  drawerLineMuted: { opacity: 0.6 },
+  drawerText: { flexShrink: 1 },
 });

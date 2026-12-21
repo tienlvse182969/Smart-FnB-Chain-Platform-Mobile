@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Spinner } from '@/src/components/ui/spinner';
 
 import { useAuth } from '@/src/auth/auth-context';
 import { toast } from '@/src/components/ui/toast';
@@ -492,7 +493,7 @@ export function OrderDetailDialog({
             {/* in phiếu hoàn tự động / in lại từ hộp thoại lỗi: không có nút nào đang quay nên báo riêng */}
             {printing && !invoiceOpen && !refundSlipOpen ? (
               <View style={styles.printingRow}>
-                <ActivityIndicator size="small" color={theme.brand_primary} />
+                <Spinner size="small" color={theme.brand_primary} />
                 <Txt variant="caption" muted>{t('orders.printing')}</Txt>
               </View>
             ) : null}
