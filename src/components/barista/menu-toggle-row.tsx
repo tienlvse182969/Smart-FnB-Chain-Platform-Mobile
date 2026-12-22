@@ -1,6 +1,7 @@
 import { Switch } from '@ant-design/react-native';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+// Image của React Native, không dùng expo-image — xem lý do ở MenuItemCard (blur của AppModal).
+import { Image, StyleSheet, View } from 'react-native';
 
 import type { MenuCardToggle } from '@/src/components/pos/menu-item-card';
 import { isNewMenuItem } from '@/src/data/order-utils';
@@ -8,7 +9,6 @@ import type { MenuItem } from '@/src/data/types';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { Icon } from '../ui/icon';
-import { MenuImage } from '../ui/menu-image';
 import { Txt } from '../ui/txt';
 
 /**
@@ -38,7 +38,14 @@ export function MenuToggleRow({
   return (
     <View style={[styles.row, { backgroundColor: theme.fill_base, borderColor: theme.border_color_thin }]}>
       {hideImage ? null : item.image ? (
-        <MenuImage uri={item.image} style={[styles.thumb, !available && styles.thumbOff]} spinnerSize="small" />
+        <Image
+          source={{ uri: item.image }}
+          style={[styles.thumb, { backgroundColor: theme.fill_body }, !available && styles.thumbOff]}
+          resizeMode="cover"
+          // Ảnh menu là ảnh gốc upload (tới 5MB): giải nén theo kích thước ô thay vì full-size.
+          resizeMethod="resize"
+          fadeDuration={150}
+        />
       ) : (
         <View style={[styles.thumb, styles.placeholder, { backgroundColor: theme.fill_body }, !available && styles.thumbOff]}>
           <Icon name="brand" size={22} color={theme.color_text_caption} strokeWidth={1.4} />
