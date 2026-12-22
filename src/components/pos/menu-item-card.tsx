@@ -1,9 +1,6 @@
 import { Switch } from '@ant-design/react-native';
 import { useTranslation } from 'react-i18next';
-// Cố ý dùng Image của React Native (Fresco), KHÔNG dùng expo-image: Glide của expo-image mặc định tạo
-// hardware bitmap, mà ảnh chụp màn hình cho nền kính mờ của AppModal (react-native-view-shot) vẽ bằng
-// software canvas → hardware bitmap làm lần chụp thất bại trên Android (dialog mất blur).
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { formatVnd } from '@/src/data/format';
 import { isNewMenuItem } from '@/src/data/order-utils';
@@ -11,6 +8,7 @@ import type { MenuItem } from '@/src/data/types';
 import { fontFamily } from '@/src/theme/typography';
 import { useAppTheme } from '@/src/theme/use-theme';
 import { Icon } from '../ui/icon';
+import { MenuImage } from '../ui/menu-image';
 import { Txt } from '../ui/txt';
 
 /**
@@ -74,14 +72,7 @@ export function MenuItemCard({
       {hideImage ? null : (
         <View style={styles.imageWrap}>
           {item.image ? (
-            <Image
-              source={{ uri: item.image }}
-              style={[styles.image, !available && styles.imageOff]}
-              resizeMode="cover"
-              // Ảnh menu là ảnh gốc upload (tới 5MB): giải nén theo kích thước ô thay vì full-size.
-              resizeMethod="resize"
-              fadeDuration={150}
-            />
+            <MenuImage uri={item.image} style={[styles.image, !available && styles.imageOff]} />
           ) : (
             <View
               style={[
