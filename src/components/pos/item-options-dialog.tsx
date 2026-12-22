@@ -88,7 +88,7 @@ export function DialogItemImage({ uri, size = 64 }: { uri?: string; size?: numbe
     );
   }
   return (
-    // Image của React Native (không dùng expo-image): xem ghi chú ở menu-image — giữ blur của AppModal.
+    // Image của React Native (không dùng expo-image): xem ghi chú ở menu-item-card — giữ blur của AppModal.
     <Image
       key={uri}
       source={{ uri }}

@@ -33,7 +33,7 @@ function BrandLogo({ compact }: { compact: boolean }) {
 
   if (logo && !failed) {
     return (
-      // Image của React Native thay vì expo-image: tránh hardware bitmap khi AppModal chụp màn hình (xem menu-image).
+      // Image của React Native thay vì expo-image: tránh hardware bitmap khi AppModal chụp màn hình (xem menu-item-card).
       <Image
         source={{ uri: logo }}
         style={compact ? styles.brandIconCompact : styles.brandLogoCustom}
