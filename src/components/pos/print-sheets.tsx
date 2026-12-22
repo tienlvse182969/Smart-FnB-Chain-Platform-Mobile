@@ -287,7 +287,6 @@ function SheetFooter({ footer, t }: { footer: ReceiptFooter; t: ReceiptLabels })
         </>
       ) : null}
       <Dash />
-      <Text style={[styles.text, styles.small, styles.center]}>{t.billNotice}</Text>
       <Text style={[styles.text, styles.center]}>{footer.note ?? t.thanks}</Text>
       {/* dòng cuối của mọi bill, như bill PDF của backend */}
       <Text style={[styles.text, styles.small, styles.center, styles.gapTop]}>{POWERED_BY}</Text>

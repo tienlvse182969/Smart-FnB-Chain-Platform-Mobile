@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-// Image của React Native, không dùng expo-image — xem lý do ở MenuItemCard (blur của AppModal).
+// Image của React Native, không dùng expo-image — xem lý do ở MenuImage (blur của AppModal).
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Spinner } from '@/src/components/ui/spinner';
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   FlatList,
-  // Image của React Native, không dùng expo-image — xem lý do ở MenuItemCard (blur của AppModal).
+  // Image của React Native, không dùng expo-image — xem lý do ở MenuImage (blur của AppModal).
   Image,
   Pressable,
   RefreshControl,
