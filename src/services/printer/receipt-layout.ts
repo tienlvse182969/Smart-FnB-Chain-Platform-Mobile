@@ -119,7 +119,6 @@ function footer(p: EscPos, info: ReceiptFooter, t: ReceiptLabels) {
   if (info.reviewUrl) {
     p.qr(info.reviewUrl).feed(1).line(t.reviewQr).divider();
   }
-  for (const line of wrap(t.billNotice, WIDTH)) p.line(line);
   for (const line of wrap(info.note ?? t.thanks, WIDTH)) p.line(line);
   p.feed(1).line(POWERED_BY);
 }
